@@ -1,9 +1,9 @@
 module RoomTests exposing (suite)
 
-import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Room as Room exposing (Action(..), JoinRefusal(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
 import Expect
 import Fixture exposing (crew, done, enter, gone, voting)
+import Saloon.Deck exposing (Deck(..))
+import Saloon.Room as Room exposing (Action(..), JoinRefusal(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
 import Task
 import Test.Runner.UnitNode as U
 

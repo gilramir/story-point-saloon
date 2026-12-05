@@ -1,10 +1,10 @@
 module ProtocolTests exposing (suite)
 
-import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
-import Ballpark.Room as Room exposing (Action(..), Refusal(..), Role(..))
 import Expect
 import Fixture exposing (crew, done, voting)
+import Saloon.Deck exposing (Deck(..))
+import Saloon.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
+import Saloon.Room as Room exposing (Action(..), Refusal(..), Role(..))
 import Task
 import Test.Runner.UnitNode as U
 

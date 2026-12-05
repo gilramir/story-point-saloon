@@ -1,10 +1,10 @@
 module SummaryTests exposing (suite)
 
-import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Room exposing (Estimated)
-import Ballpark.Summary as Summary exposing (english)
 import Expect
 import Fixture
+import Saloon.Deck exposing (Deck(..))
+import Saloon.Room exposing (Estimated)
+import Saloon.Summary as Summary exposing (english)
 import Task
 import Test.Runner.UnitNode as U
 

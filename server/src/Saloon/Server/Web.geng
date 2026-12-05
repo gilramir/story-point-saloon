@@ -1,6 +1,6 @@
-module Ballpark.Server.Web exposing (run)
+module Saloon.Server.Web exposing (run)
 
-{-| The web server: cowboy, started by Erlang (`src/Ext/ballpark_web.erl`),
+{-| The web server: cowboy, started by Erlang (`src/Ext/saloon_web.erl`),
 serving the page and a WebSocket per open page at `/ws`. This worker starts
 it and then waits, so that it is a child of the tree; cowboy's listener is
 supervised by cowboy's own application.
@@ -20,8 +20,8 @@ wait _ =
     Process.sleep 3600000 |> Task.andThen (\_ -> wait {})
 
 
-{-| Start listening on `BALLPARK_PORT` (8080), serving `BALLPARK_WEB`'s
+{-| Start listening on `SALOON_PORT` (8080), serving `SALOON_WEB`'s
 files (`web/out`). It raises if it cannot, so the worker fails, and with it
 the tree. -}
-@extern(erlang, "ballpark_web", "listen")
+@extern(erlang, "saloon_web", "listen")
 listen : Task Never {}

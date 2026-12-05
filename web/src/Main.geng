@@ -3,9 +3,9 @@ module Main exposing (main)
 {-| The page: a lobby to make or join a room, then the room.
 
 The page holds no rules of its own. What a room allows is decided by the
-server, with the same `Ballpark.Room` this page is compiled with, and the
+server, with the same `Saloon.Room` this page is compiled with, and the
 page shows what the server sends: the room as its member may see it. The
-summary the PM copies or downloads is made here, by `Ballpark.Summary`, from
+summary the PM copies or downloads is made here, by `Saloon.Summary`, from
 the rounds the server sent, in the page's language.
 
 Every word on the page is a key in `web/static/locales/` (`I18n`), and the
@@ -16,14 +16,10 @@ Web Audio API, so there are no sound files).
 
 The saloon's fun is drawn here from what the room says: the "3, 2, 1, draw!"
 from the vote's opening second, the showdown and the awards from
-`Ballpark.Summary`, the wanted poster when one engineer is holding up the
+`Saloon.Summary`, the wanted poster when one engineer is holding up the
 vote, and "drinks on the house" when everyone agrees.
 -}
 
-import Ballpark.Deck as Deck exposing (Deck(..))
-import Ballpark.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
-import Ballpark.Room as Room exposing (Action(..), MemberView, Phase(..), Role(..), Shown(..), View)
-import Ballpark.Summary as Summary
 import Browser
 import Command exposing (Command, Listener)
 import Html exposing (Html)
@@ -32,6 +28,10 @@ import Html.Events as E
 import I18n exposing (I18n, Text, say, sayWith)
 import Int64
 import Process
+import Saloon.Deck as Deck exposing (Deck(..))
+import Saloon.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
+import Saloon.Room as Room exposing (Action(..), MemberView, Phase(..), Role(..), Shown(..), View)
+import Saloon.Summary as Summary
 import Task exposing (Task)
 import Time
 import WebSocket exposing (WebSocket)
@@ -829,7 +829,7 @@ revealedCards room =
 
 
 {-| Why a connection closed, to say. The server closes with a code as the
-reason when it refuses a page (`Ballpark.Server.Socket.hello`). -}
+reason when it refuses a page (`Saloon.Server.Socket.hello`). -}
 closeReason : Model -> WebSocket.Close -> Text
 closeReason model close =
     when close.reason is

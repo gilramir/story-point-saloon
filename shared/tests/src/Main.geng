@@ -16,7 +16,7 @@ main =
         |> Task.andThen
             (\env ->
                 Program.run env
-                    { name = "agile-ballpark-shared"
+                    { name = "story-point-saloon-shared"
                     , version = "0.1.0"
                     , suites = [ RoomTests.suite, SummaryTests.suite, ProtocolTests.suite ]
                     }

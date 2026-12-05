@@ -1,19 +1,19 @@
-module Ballpark.Server.Socket exposing
+module Saloon.Server.Socket exposing
     ( hello
     , received
     )
 
-{-| What the WebSocket handler (`src/Ext/ballpark_web.erl`) calls, each run
+{-| What the WebSocket handler (`src/Ext/saloon_web.erl`) calls, each run
 as a task in the handler's own process.
 -}
 
-import Ballpark.Deck exposing (Deck)
-import Ballpark.Protocol as Protocol exposing (ClientMessage(..))
-import Ballpark.Room as Room
-import Ballpark.Server.Room as RoomServer
 import Beam.Process exposing (Pid)
 import Beam.Registry as Registry
 import Beam.Supervisor as Supervisor
+import Saloon.Deck exposing (Deck)
+import Saloon.Protocol as Protocol exposing (ClientMessage(..))
+import Saloon.Room as Room
+import Saloon.Server.Room as RoomServer
 import Task exposing (Task)
 
 
@@ -135,5 +135,5 @@ makeRoom tries made =
 
 {-| Six characters from an alphabet without look-alikes (no 0, O, 1, I or
 L), drawn from the operating system's random source. -}
-@extern(erlang, "ballpark_web", "code")
+@extern(erlang, "saloon_web", "code")
 newCode : Task x String

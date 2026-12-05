@@ -2,7 +2,7 @@
 # Everything: the shared package's unit tests, the translations' keys
 # (test/locales.mjs), both builds, and the
 # end-to-end test against a server started here on a spare port
-# (BALLPARK_CHECK_PORT, 18080). `bin/check --end-to-end` skips the unit tests.
+# (SALOON_CHECK_PORT, 18080). `bin/check --end-to-end` skips the unit tests.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -10,8 +10,8 @@ cd "$root"
 node test/locales.mjs
 bin/build-web
 bin/build-server
-port="${BALLPARK_CHECK_PORT:-18080}"
-BALLPARK_PORT="$port" BALLPARK_NODE="ballpark-check-$$" bin/run >"$root/.geng/check-server.log" 2>&1 &
+port="${SALOON_CHECK_PORT:-18080}"
+SALOON_PORT="$port" SALOON_NODE="saloon-check-$$" bin/run >"$root/.geng/check-server.log" 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true; wait $server 2>/dev/null || true' EXIT
 for _ in $(seq 1 50); do

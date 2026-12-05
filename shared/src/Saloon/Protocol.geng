@@ -1,4 +1,4 @@
-module Ballpark.Protocol exposing
+module Saloon.Protocol exposing
     ( ClientMessage(..)
     , NameProblem(..)
     , ServerMessage(..)
@@ -28,10 +28,10 @@ sees it ([`State`](#ServerMessage)), and an action it refuses with why
 
 -}
 
-import Ballpark.Deck as Deck exposing (Deck)
-import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Name, Phase(..), Refusal(..), Role, Shown(..), View)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode exposing (Value)
+import Saloon.Deck as Deck exposing (Deck)
+import Saloon.Room as Room exposing (Action(..), Estimated, MemberView, Name, Phase(..), Refusal(..), Role, Shown(..), View)
 
 
 {-| What a page says. -}
@@ -43,7 +43,7 @@ type ClientMessage
 
 
 {-| What the server says. `Tossed` is a member tossing one of
-[`Room.reactions`](Ballpark-Room#reactions) across the table, which the room
+[`Room.reactions`](Saloon-Room#reactions) across the table, which the room
 does not keep. -}
 type ServerMessage
     = State View
@@ -83,7 +83,7 @@ joinRefusalCode refusal =
 
 {-| A person's name as the room shows it: trimmed, and checked to be 1 to 40
 characters. This is the one place a `String` becomes a
-[`Room.Name`](Ballpark-Room#Name): the two tests are what the compiler reads
+[`Room.Name`](Saloon-Room#Name): the two tests are what the compiler reads
 to prove the `Ok` is one. -}
 cleanName : String -> Result NameProblem Name
 cleanName raw =

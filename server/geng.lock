@@ -9,6 +9,6 @@ version = "0.1.0"
 path = "/home/gram/prj/geng-lang/packages/beam"
 
 [[package]]
-name = "github.com/gilramir/agile-ballpark/shared"
+name = "github.com/gilramir/story-point-saloon/shared"
 version = "0.1.0"
 path = "../shared"

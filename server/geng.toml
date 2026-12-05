@@ -2,19 +2,19 @@
 geng = "0.6.0 <= v < 0.7.0"
 runtime = "beam"
 target = "beam"
-name = "ballpark"
+name = "saloon"
 version = "0.1.0"
-supervisor = "Ballpark.Server.Tree"
+supervisor = "Saloon.Server.Tree"
 # rebar3 fetches and compiles cowboy here (rebar.config); geng make hands it
 # to erlc and checks every `erlang` extern against it.
 erlang-libraries = ["_build/default/lib"]
 
 [dependencies]
 "github.com/geng-language/beam" = "0.1.0 <= v < 0.2.0"
-"github.com/gilramir/agile-ballpark/shared" = "0.1.0 <= v < 0.2.0"
+"github.com/gilramir/story-point-saloon/shared" = "0.1.0 <= v < 0.2.0"
 
 # Until Geng's first release, `beam` is a geng-lang checkout's working tree
 # (~/prj/geng-lang); afterwards it comes from git by version.
 [sources]
 "github.com/geng-language/beam" = { path = "/home/gram/prj/geng-lang/packages/beam" }
-"github.com/gilramir/agile-ballpark/shared" = { path = "../shared" }
+"github.com/gilramir/story-point-saloon/shared" = { path = "../shared" }

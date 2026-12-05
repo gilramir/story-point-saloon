@@ -24,11 +24,6 @@ version = "6.0.0"
 path = "/home/gram/prj/geng-lang/packages/url"
 
 [[package]]
-name = "github.com/gilramir/agile-ballpark/shared"
-version = "0.1.0"
-path = ".."
-
-[[package]]
 name = "github.com/gilramir/gren-argparse"
 version = "3.0.0"
 path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-argparse"
@@ -47,3 +42,8 @@ path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-unit-node"
 name = "github.com/gilramir/gren-unit-node/node"
 version = "1.0.0"
 path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-unit-node/node"
+
+[[package]]
+name = "github.com/gilramir/story-point-saloon/shared"
+version = "0.1.0"
+path = ".."

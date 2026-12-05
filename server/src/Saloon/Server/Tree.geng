@@ -1,4 +1,4 @@
-module Ballpark.Server.Tree exposing (supervisor)
+module Saloon.Server.Tree exposing (supervisor)
 
 {-| The server's supervision tree, which the application starts
 (`geng.toml`'s `supervisor`): the rooms, each a process started when its PM
@@ -9,8 +9,8 @@ costs no atoms. The registry goes first in a `restForOne` tree: a registry
 that restarted would have forgotten every room, so the rooms restart after it.
 -}
 
-import Ballpark.Server.Web as Web
 import Beam.Supervisor as Supervisor exposing (Supervisor)
+import Saloon.Server.Web as Web
 
 
 supervisor : Supervisor

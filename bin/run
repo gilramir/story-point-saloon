@@ -3,12 +3,12 @@
 #
 #   bin/run          # http://localhost:8080/
 #
-# BALLPARK_PORT changes the port. Needs bin/build-web and bin/build-server
+# SALOON_PORT changes the port. Needs bin/build-web and bin/build-server
 # first.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
-export BALLPARK_WEB="${BALLPARK_WEB:-$root/web/out}"
-exec erl -noshell -sname "${BALLPARK_NODE:-ballpark}" \
-  -pa server/out/ballpark.otp/ebin -pa server/_build/default/lib/*/ebin \
-  -eval '{ok, _} = application:ensure_all_started(ballpark)'
+export SALOON_WEB="${SALOON_WEB:-$root/web/out}"
+exec erl -noshell -sname "${SALOON_NODE:-saloon}" \
+  -pa server/out/saloon.otp/ebin -pa server/_build/default/lib/*/ebin \
+  -eval '{ok, _} = application:ensure_all_started(saloon)'

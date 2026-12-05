@@ -1,5 +1,5 @@
 [package]
-name = "github.com/gilramir/agile-ballpark/shared"
+name = "github.com/gilramir/story-point-saloon/shared"
 version = "0.1.0"
 summary = "Story Point Saloon's rules: decks, a room, its summary, and the wire protocol"
 license = "BSD-3-Clause"
@@ -9,4 +9,4 @@ geng = "0.6.0 <= v < 0.7.0"
 runtime = "any"
 
 [modules]
-exposed = ["Ballpark.Deck", "Ballpark.Room", "Ballpark.Summary", "Ballpark.Protocol"]
+exposed = ["Saloon.Deck", "Saloon.Room", "Saloon.Summary", "Saloon.Protocol"]

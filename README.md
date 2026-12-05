@@ -114,27 +114,27 @@ bin/      build, run and test scripts
 **`shared/`** is pure Geng, with no effects, so its unit tests run without
 a network:
 
-- `Ballpark.Deck`: the decks.
-- `Ballpark.Room`: the room and every rule: who may do what, when the vote
+- `Saloon.Deck`: the decks.
+- `Saloon.Room`: the room and every rule: who may do what, when the vote
   starts and when it is revealed, what is recorded. Time comes in as an
   argument, the room's clock in whole seconds, so the rules stay pure and
   their tests need no clock. `Room.viewFor` is the only way a room is
   sent anywhere, and it shows the card only to its voter until the reveal.
-- `Ballpark.Summary`: the tally, the showdown, the awards, the Markdown and
+- `Saloon.Summary`: the tally, the showdown, the awards, the Markdown and
   the CSV.
-- `Ballpark.Protocol`: the JSON messages between page and server. Both ends
+- `Saloon.Protocol`: the JSON messages between page and server. Both ends
   are compiled from the same module, so they cannot disagree.
 
 **`server/`** is a Geng application on the BEAM:
 
-- `Ballpark.Server.Tree` is the supervision tree. It holds a registry of rooms
+- `Saloon.Server.Tree` is the supervision tree. It holds a registry of rooms
   by code and a dynamic supervisor for the rooms, so codes cost no atoms.
-- `Ballpark.Server.Room` is a room's process, a `gen_server` whose callbacks
+- `Saloon.Server.Room` is a room's process, a `gen_server` whose callbacks
   are Geng. It monitors each connection and stops after 30 minutes empty.
-  The decisions themselves are all `Ballpark.Room`'s.
-- `Ballpark.Server.Socket` is what the WebSocket handler calls. It makes and
+  The decisions themselves are all `Saloon.Room`'s.
+- `Saloon.Server.Socket` is what the WebSocket handler calls. It makes and
   finds rooms.
-- `src/Ext/ballpark_web.erl` holds the only Erlang, about 75 lines: cowboy's
+- `src/Ext/saloon_web.erl` holds the only Erlang, about 75 lines: cowboy's
   routes, the WebSocket handler, and the random room codes.
 
 **Refinement types.** Three facts are written into types, and the compiler
@@ -149,7 +149,7 @@ proves each one when the program is built. They cost nothing at run time.
   and a member's `name` is a `Name`. `Protocol.cleanName` is where a typed
   string becomes one, and its two length tests are what the compiler reads to
   prove it. A name that reaches the room's process in a message is a plain
-  `String` again, so `Ballpark.Server.Room` must check it before
+  `String` again, so `Saloon.Server.Room` must check it before
   `Room.join` will take it. Leave the check out and the server does not
   compile.
 - *No more engineers have voted than are present.* `Room.Progress` is a
@@ -188,11 +188,11 @@ wherever `GENG_LANG` says, with its compiler built (`devbox run build` there).
 ```sh
 devbox shell
 bin/build-web       # the page: web/out/
-bin/build-server    # the server: server/out/ballpark.otp/ (rebar3 fetches cowboy)
+bin/build-server    # the server: server/out/saloon.otp/ (rebar3 fetches cowboy)
 bin/run             # http://localhost:8080/
 ```
 
-`BALLPARK_PORT` changes the port.
+`SALOON_PORT` changes the port.
 
 ## Testing
 

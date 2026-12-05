@@ -1,4 +1,4 @@
-module Ballpark.Summary exposing
+module Saloon.Summary exposing
     ( Award
     , Options
     , Prize(..)
@@ -30,9 +30,9 @@ individual votes kept.
 
 -}
 
-import Ballpark.Deck as Deck exposing (Deck)
-import Ballpark.Room exposing (Estimated)
 import Dict exposing (Dict)
+import Saloon.Deck as Deck exposing (Deck)
+import Saloon.Room exposing (Estimated)
 
 
 {-| A round's votes counted.

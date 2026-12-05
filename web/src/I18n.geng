@@ -43,11 +43,11 @@ as `{{count}}`.
 
 -}
 
-import Ballpark.Deck as Deck exposing (Deck)
-import Ballpark.Room exposing (Refusal(..))
-import Ballpark.Summary as Summary
 import I18Next exposing (Delims(..), Translations)
 import Json.Decode as Decode
+import Saloon.Deck as Deck exposing (Deck)
+import Saloon.Room exposing (Refusal(..))
+import Saloon.Summary as Summary
 
 
 {-| A language the page has: its code, as the file and `<html lang>` name

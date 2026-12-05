@@ -3,7 +3,7 @@ geng = "0.6.0 <= v < 0.7.0"
 runtime = "node"
 
 [dependencies]
-"github.com/gilramir/agile-ballpark/shared" = "0.1.0 <= v < 0.2.0"
+"github.com/gilramir/story-point-saloon/shared" = "0.1.0 <= v < 0.2.0"
 "github.com/gilramir/gren-unit-node" = "2.0.0 <= v < 3.0.0"
 "github.com/gilramir/gren-unit-node/node" = "1.0.0 <= v < 2.0.0"
 "github.com/gilramir/gren-argparse" = "3.0.0 <= v < 4.0.0"
@@ -15,7 +15,7 @@ runtime = "node"
 # Until Geng's first release, the packages are a geng-lang checkout's working
 # trees (~/prj/geng-lang); afterwards these come from git by version.
 [sources]
-"github.com/gilramir/agile-ballpark/shared" = { path = ".." }
+"github.com/gilramir/story-point-saloon/shared" = { path = ".." }
 "github.com/gilramir/gren-unit-node" = { path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-unit-node" }
 "github.com/gilramir/gren-unit-node/node" = { path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-unit-node/node" }
 "github.com/gilramir/gren-argparse" = { path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-argparse" }

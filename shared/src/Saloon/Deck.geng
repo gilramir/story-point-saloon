@@ -1,4 +1,4 @@
-module Ballpark.Deck exposing
+module Saloon.Deck exposing
     ( Deck(..)
     , all
     , cards

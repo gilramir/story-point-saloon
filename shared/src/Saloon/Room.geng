@@ -1,4 +1,4 @@
-module Ballpark.Room exposing
+module Saloon.Room exposing
     ( Action(..)
     , Estimated
     , JoinRefusal(..)
@@ -79,8 +79,8 @@ tells the votes apart by name.
 
 -}
 
-import Ballpark.Deck as Deck exposing (Deck)
 import Dict exposing (Dict)
+import Saloon.Deck as Deck exposing (Deck)
 
 
 {-| What a person does in the room. -}

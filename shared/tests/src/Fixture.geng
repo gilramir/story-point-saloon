@@ -2,8 +2,8 @@ module Fixture exposing (crew, done, enter, gone, plainSuite, voting)
 
 {-| What the suites share: a room with a PM, two engineers and an observer. -}
 
-import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Room as Room exposing (Role(..), Room)
+import Saloon.Deck exposing (Deck(..))
+import Saloon.Room as Room exposing (Role(..), Room)
 import Test.Runner.UnitNode as U
 
 
