@@ -140,13 +140,15 @@ type Phase
 
 
 {-| A round the PM recorded: its label, the deck it was voted with, each
-engineer's card by name, and the estimate the team agreed on. -}
+engineer's card by name, the estimate the team agreed on, and how many
+seconds the voting took. -}
 type alias Estimated =
     { number : Int
     , label : String
     , deck : Deck
     , votes : Array { name : String, card : String }
     , agreed : String
+    , took : Int
     }
 
 
@@ -444,6 +446,13 @@ record estimate room =
                 , deck = room.deck
                 , votes = namedVotes room
                 , agreed = estimate
+                , took =
+                    when room.phase is
+                        Revealed { took } ->
+                            took
+
+                        _ ->
+                            0
                 }
                 room.history
     }

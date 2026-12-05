@@ -255,6 +255,7 @@ summaryWords i18n =
     , story = t i18n "summary.story"
     , estimate = t i18n "summary.estimate"
     , votes = t i18n "summary.votes"
+    , time = t i18n "summary.time"
     , round = \n -> tr i18n "summary.round" [ { placeholder = "number", replacement = String.fromInt n } ]
     , noStories = t i18n "summary.noStories"
     , voteCount = \n -> plural i18n "summary.voteCount" n []
@@ -265,8 +266,9 @@ summaryWords i18n =
                 [ { placeholder = "points", replacement = plural i18n "summary.points" sum.points [] }
                 , { placeholder = "stories", replacement = plural i18n "summary.stories" sum.stories [] }
                 ]
+    , votingTime = \time -> tr i18n "summary.votingTime" [ { placeholder = "time", replacement = time } ]
     , range = \r -> tr i18n "summary.range" [ { placeholder = "low", replacement = r.low }, { placeholder = "high", replacement = r.high } ]
     , noEstimates = t i18n "summary.noEstimates"
     , deck = deckName i18n
-    , columns = Array.map column [ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ]
+    , columns = Array.map column [ "round", "story", "deck", "estimate", "lowest", "highest", "votes", "seconds" ]
     }

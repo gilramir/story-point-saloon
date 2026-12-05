@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Agile Ballpark",
+    "name": "Story Point Saloon",
     "footer": "Escrito en Geng: un mismo conjunto de reglas, compilado para la BEAM y para el navegador."
   },
   "settings": {
@@ -91,6 +91,7 @@
     "story": "Historia",
     "estimate": "Estimación",
     "votes": "Votos",
+    "time": "Tiempo",
     "includeVotes": "Incluir el voto de cada persona",
     "copy": "Copiar resumen",
     "download": "Descargar CSV",
@@ -129,19 +130,21 @@
     "alreadyStarted": "La votación ya empezó."
   },
   "title": {
-    "voting": "({{voted}}/{{engineers}} votaron) Agile Ballpark",
-    "revealed": "Votos revelados · Agile Ballpark"
+    "voting": "({{voted}}/{{engineers}} votaron) Story Point Saloon",
+    "revealed": "Votos revelados · Story Point Saloon"
   },
   "summary": {
-    "title": "Agile Ballpark: sala {{code}}",
+    "title": "Story Point Saloon: sala {{code}}",
     "story": "Historia",
     "estimate": "Estimación",
     "votes": "Votos",
+    "time": "Tiempo",
     "round": "Historia {{number}}",
     "noStories": "Todavía no se ha estimado ninguna historia.",
     "voteCount_one": "{{count}} voto",
     "voteCount_other": "{{count}} votos",
     "total": "Total: {{points}} en {{stories}}.",
+    "votingTime": "Tiempo total de votación: {{time}}.",
     "points_one": "{{count}} punto",
     "points_other": "{{count}} puntos",
     "stories_one": "{{count}} historia",
@@ -155,7 +158,8 @@
       "estimate": "estimación",
       "lowest": "mínimo",
       "highest": "máximo",
-      "votes": "votos"
+      "votes": "votos",
+      "seconds": "segundos"
     }
   }
 }

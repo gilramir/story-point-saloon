@@ -212,6 +212,7 @@ suite =
                               , deck = Fibonacci
                               , votes = [ { name = "Ann", card = "5" }, { name = "Bo", card = "8" } ]
                               , agreed = "8"
+                              , took = 30
                               }
                             ]
                         , round = 2

@@ -1,12 +1,13 @@
-# Agile Ballpark
+# Story Point Saloon
 
-Story-point estimation for a software team, live in the browser. The PM opens
-a room and shares its link. Each engineer picks a card, and nobody sees
-anyone else's card until the last engineer has voted. Then the PM records the
+Story-point estimation for a software team, live in the browser, at a
+saloon's card table. The PM opens a room and shares its link, explains each
+story, and says go. Each engineer picks a card, and nobody sees anyone
+else's card until the last engineer has voted. Then the PM records the
 estimate the team agreed on and moves to the next story. At the end, the PM
 copies the session's summary as Markdown or downloads it as CSV.
 
-![The last engineer's view: two card backs dealt, the bar two-thirds full, and "They're waiting for you"](docs/voting.png)
+![The last engineer's view at night: three card backs dealt on the felt, the clock at 0:03, and "They're waiting for you" over a hand of cards from cool teal to hot red](docs/voting.png)
 
 It is also an example of [Geng](https://geng-lang.org): one
 program whose rules are written once and compiled twice, for the BEAM (the
@@ -35,7 +36,7 @@ server) and for JavaScript (the page).
   still to vote ("2 of 3 voted. Waiting for Cy."). An engineer who hasn't
   voted is prompted, more urgently once everyone else has: "Everyone else
   has voted. They're waiting for you." The browser tab's title counts too,
-  "(2/3 voted) Agile Ballpark", for whoever is looking at another tab.
+  "(2/3 voted) Story Point Saloon", for whoever is looking at another tab.
 - **The reveal** happens when the last connected engineer votes, or when the
   PM presses "Stop and count the votes", so someone who has walked away
   doesn't hold up the room. The clock stops, and shows how long the vote
@@ -48,8 +49,14 @@ server) and for JavaScript (the page).
   whether everyone agreed, and who did not vote.
 - **The summary:** the stories estimated so far, copied as a Markdown table
   (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
-  is left out unless the PM ticks "Include each person's vote". The Markdown
-  totals the points of the numbered decks.
+  is left out unless the PM ticks "Include each person's vote". Each story
+  says how long its vote took (in seconds in the CSV, for a spreadsheet to
+  add up), and the Markdown totals the points of the numbered decks and the
+  time spent voting.
+- **The saloon.** The page is a wall of pine planks, the cards are dealt on
+  green felt, and each card's colour runs from cool teal for the deck's
+  lowest estimate to hot red for its highest, so a spread shows at a glance.
+  By night (the dark theme) the wood darkens and the lamps come up.
 - **Reconnecting:** each browser keeps a token, so a reload, a dropped
   connection or the room's link opened again comes back as the same person,
   with their role and their vote; a PM who closed the tab is the PM again.
@@ -177,4 +184,6 @@ that a hidden vote does not appear in any text sent to anyone but its voter.
 
 ## License
 
-BSD 3-Clause; see [LICENSE](LICENSE).
+BSD 3-Clause; see [LICENSE](LICENSE). The display face, Rye, is Sorkin Type
+Co's, under the SIL Open Font License
+([web/static/fonts/Rye-OFL.txt](web/static/fonts/Rye-OFL.txt)).

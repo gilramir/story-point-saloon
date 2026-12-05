@@ -3,6 +3,7 @@ module Ballpark.Summary exposing
     , Tally
     , Words
     , csv
+    , duration
     , english
     , markdown
     , spread
@@ -20,7 +21,7 @@ unless [`Options`](#Options) asks for it, since not every team wants
 individual votes kept.
 
 @docs Tally, tally, spread
-@docs Options, Words, english, markdown, csv
+@docs Options, Words, english, markdown, csv, duration
 
 -}
 
@@ -96,10 +97,12 @@ type alias Words =
     , story : String
     , estimate : String
     , votes : String
+    , time : String
     , round : Int -> String
     , noStories : String
     , voteCount : Int -> String
     , total : { points : Int, stories : Int } -> String
+    , votingTime : String -> String
     , range : { low : String, high : String } -> String
     , noEstimates : String
     , deck : Deck -> String
@@ -110,18 +113,20 @@ type alias Words =
 {-| The summary in English. -}
 english : Words
 english =
-    { title = \code -> "Agile Ballpark: room " ++ code
+    { title = \code -> "Story Point Saloon: room " ++ code
     , story = "Story"
     , estimate = "Estimate"
     , votes = "Votes"
+    , time = "Time"
     , round = \n -> "Story " ++ String.fromInt n
     , noStories = "No stories estimated yet."
     , voteCount = \n -> plural n "vote" "votes"
     , total = \t -> "Total: " ++ plural t.points "point" "points" ++ " over " ++ plural t.stories "story" "stories" ++ "."
+    , votingTime = \t -> "Time spent voting: " ++ t ++ "."
     , range = \r -> r.low ++ " to " ++ r.high
     , noEstimates = "no estimates"
     , deck = Deck.title
-    , columns = [ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ]
+    , columns = [ "round", "story", "deck", "estimate", "lowest", "highest", "votes", "seconds" ]
     }
 
 
@@ -135,6 +140,12 @@ plural n one many =
             else
                 many
            )
+
+
+{-| Seconds as minutes and seconds: "0:07", "2:34", "75:00". -}
+duration : Int -> String
+duration seconds =
+    String.fromInt (seconds // 60) ++ ":" ++ String.padLeft 2 '0' (String.fromInt (modBy 60 seconds))
 
 
 {-| The spread in words: "5", "3 to 8", or "no estimates". -}
@@ -220,18 +231,22 @@ markdown words options code rounds =
                     , cell (story words round)
                     , cell round.agreed
                     , cell (votesText words options round)
+                    , duration round.took
                     ]
                 ++ " |\n"
 
         summed =
             total rounds
 
-        footer =
+        totalLine =
             if summed.stories == 0 then
                 ""
 
             else
-                "\n" ++ words.total summed ++ "\n"
+                words.total summed ++ "\n"
+
+        footer =
+            "\n" ++ totalLine ++ words.votingTime (duration (Array.foldl (\round sum -> sum + round.took) 0 rounds)) ++ "\n"
     in
     if Array.isEmpty rounds then
         "## " ++ words.title code ++ "\n\n" ++ words.noStories ++ "\n"
@@ -240,14 +255,15 @@ markdown words options code rounds =
         String.join ""
             [ "## "
             , words.title code
-            , "\n\n| # | " ++ String.join " | " [ cell words.story, cell words.estimate, cell words.votes ] ++ " |\n|---|---|---|---|\n"
+            , "\n\n| # | " ++ String.join " | " [ cell words.story, cell words.estimate, cell words.votes, cell words.time ] ++ " |\n|---|---|---|---|---|\n"
             , String.join "" (Array.map row rounds)
             , footer
             ]
 
 
 {-| The session as CSV, a row per round: its number, story, deck, the
-estimate agreed, the lowest and highest estimates, and how many voted. With
+estimate agreed, the lowest and highest estimates, how many voted, and how
+many seconds the voting took. With
 `withVotes`, a column per person follows, in the order they first voted. -}
 csv : Words -> Options -> Array Estimated -> String
 csv words options rounds =
@@ -289,6 +305,7 @@ csv words options rounds =
                  , Maybe.withDefault "" counted.lowest
                  , Maybe.withDefault "" counted.highest
                  , String.fromInt counted.votes
+                 , String.fromInt round.took
                  ]
                     ++ Array.map
                         (\name ->

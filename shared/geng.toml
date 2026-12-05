@@ -1,7 +1,7 @@
 [package]
 name = "github.com/gilramir/agile-ballpark/shared"
 version = "0.1.0"
-summary = "Agile Ballpark's rules: decks, a room, its summary, and the wire protocol"
+summary = "Story Point Saloon's rules: decks, a room, its summary, and the wire protocol"
 license = "BSD-3-Clause"
 geng = "0.6.0 <= v < 0.7.0"
 

@@ -35,14 +35,14 @@ function socketUrl(succeed, fail) {
 // reload, a closed tab or the room's link opened again is the same person (a
 // PM opening the link again is the PM).
 function token(succeed, fail) {
-  succeed(kept(localStorage, "agile-ballpark-token"));
+  succeed(kept(localStorage, "story-point-saloon-token"));
 }
 
 // The id of this tab, which a reload keeps and a new tab does not. The room
 // lets a person in from one tab at a time, and tells a reload, which takes
 // the old connection's place, from a second tab, which must ask to.
 function tab(succeed, fail) {
-  succeed(kept(sessionStorage, "agile-ballpark-tab"));
+  succeed(kept(sessionStorage, "story-point-saloon-tab"));
 }
 
 function kept(storage, key) {
@@ -58,26 +58,26 @@ function kept(storage, key) {
 // The name last used in this browser, or "".
 function savedName(succeed, fail) {
   var name = "";
-  try { name = localStorage.getItem("agile-ballpark-name") || ""; } catch (e) {}
+  try { name = localStorage.getItem("story-point-saloon-name") || ""; } catch (e) {}
   succeed(name);
 }
 
 function saveName(name, succeed, fail) {
-  try { localStorage.setItem("agile-ballpark-name", name); } catch (e) {}
+  try { localStorage.setItem("story-point-saloon-name", name); } catch (e) {}
   succeed({});
 }
 
 // The language chosen in this browser: a code, or "" for the browser's own.
 function savedLanguage(succeed, fail) {
   var code = "";
-  try { code = localStorage.getItem("agile-ballpark-language") || ""; } catch (e) {}
+  try { code = localStorage.getItem("story-point-saloon-language") || ""; } catch (e) {}
   succeed(code);
 }
 
 function saveLanguage(code, succeed, fail) {
   try {
-    if (code) localStorage.setItem("agile-ballpark-language", code);
-    else localStorage.removeItem("agile-ballpark-language");
+    if (code) localStorage.setItem("story-point-saloon-language", code);
+    else localStorage.removeItem("story-point-saloon-language");
   } catch (e) {}
   succeed({});
 }
@@ -98,12 +98,12 @@ function showLanguage(code, succeed, fail) {
 // reads it too, before the page is drawn, so it never flashes the wrong one.
 function savedTheme(succeed, fail) {
   var theme = "auto";
-  try { theme = localStorage.getItem("agile-ballpark-theme") || "auto"; } catch (e) {}
+  try { theme = localStorage.getItem("story-point-saloon-theme") || "auto"; } catch (e) {}
   succeed(theme);
 }
 
 function setTheme(theme, succeed, fail) {
-  try { localStorage.setItem("agile-ballpark-theme", theme); } catch (e) {}
+  try { localStorage.setItem("story-point-saloon-theme", theme); } catch (e) {}
   if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
   else document.documentElement.removeAttribute("data-theme");
   succeed({});

@@ -30,7 +30,7 @@ listen(Succeed, _Fail) ->
     ]}]),
     _ = cowboy:stop_listener(ballpark_http),
     {ok, _} = cowboy:start_clear(ballpark_http, [{port, Port}], #{env => #{dispatch => Dispatch}}),
-    logger:notice("Agile Ballpark is on http://localhost:~b/", [Port]),
+    logger:notice("Story Point Saloon is on http://localhost:~b/", [Port]),
     Succeed(#{}).
 
 %% `Ballpark.Server.Room.replaced': tell a WebSocket's process that its member

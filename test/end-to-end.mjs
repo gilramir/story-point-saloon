@@ -164,8 +164,10 @@ await check("the PM records the estimate and the next story starts", async () =>
   send(pm, { type: "accept", estimate: "13" });
   const seen = await next(pm, state((r) => r.round === 2), "round 2");
   assert.deepEqual(seen.room.phase, { is: "explaining" });
+  const took = seen.room.history[0]?.took;
+  assert.ok(Number.isInteger(took) && took >= 0 && took < 60, `the vote took ${took} seconds`);
   assert.deepEqual(seen.room.history, [
-    { number: 1, label: "", deck: "fibonacci", agreed: "13", votes: [{ name: "Ann", card: "21" }, { name: "Bo", card: "8" }] },
+    { number: 1, label: "", deck: "fibonacci", agreed: "13", took, votes: [{ name: "Ann", card: "21" }, { name: "Bo", card: "8" }] },
   ]);
 });
 

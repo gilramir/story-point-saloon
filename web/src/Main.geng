@@ -419,7 +419,7 @@ update msg model =
         DownloadCsv ->
             withRoom model
                 (\r ->
-                    download ("agile-ballpark-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.history)
+                    download ("story-point-saloon-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.history)
                         |> Task.map (\_ -> Ignored)
                 )
 
@@ -590,7 +590,7 @@ received text arrived model =
 
 
 {-| The tab's title says how the voting is going, so that someone looking at
-another tab sees it move: "(2/5 voted) Agile Ballpark". -}
+another tab sees it move: "(2/5 voted) Story Point Saloon". -}
 retitle : Model -> Command Msg
 retitle model =
     let
@@ -986,6 +986,25 @@ roomView model r =
         ]
 
 
+{-| How a card looks: its classes, and its heat, `heat-0` for the deck's
+lowest estimate to `heat-10` for its highest, which the stylesheet turns into
+a colour, cool to hot. `?` and `☕` have no heat, and are plain. -}
+cardLook : Deck -> String -> Array { name : String, on : Bool } -> Array (Html.Attribute Msg)
+cardLook deck card classes =
+    let
+        top =
+            max 1 (Array.length (Deck.estimates deck) - 1)
+    in
+    when Deck.rank deck card is
+        Just r ->
+            -- a class, not an inline --heat: the browser package sets a style
+            -- as a property, which a custom property is not
+            [ A.classList (classes ++ [ { name = "heat-" ++ String.fromInt ((10 * r + top // 2) // top), on = True } ]) ]
+
+        Nothing ->
+            [ A.classList (classes ++ [ { name = "plain", on = True } ]) ]
+
+
 {-| How long the vote has been running, in seconds: the room's clock when
 its last message was sent, and this browser's since that arrived. -}
 elapsed : Model -> InRoomState -> Int -> Int
@@ -997,14 +1016,8 @@ clock : I18n -> String -> Bool -> Int -> Html Msg
 clock i18n key running seconds =
     Html.div [ A.classList [ { name = "clock", on = True }, { name = "running", on = running } ] ]
         [ Html.span [ A.class "clock-label" ] [ Html.text (I18n.t i18n key) ]
-        , Html.span [ A.class "clock-time" ] [ Html.text (minutesAndSeconds seconds) ]
+        , Html.span [ A.class "clock-time" ] [ Html.text (Summary.duration seconds) ]
         ]
-
-
-{-| "0:07", "2:34", "75:00". -}
-minutesAndSeconds : Int -> String
-minutesAndSeconds seconds =
-    String.fromInt (seconds // 60) ++ ":" ++ String.padLeft 2 '0' (String.fromInt (modBy 60 seconds))
 
 
 storyView : I18n -> Role -> InRoomState -> Html Msg
@@ -1106,7 +1119,7 @@ seat i18n room m =
                         Html.div [ A.class "card back" ] []
 
                     Card c ->
-                        Html.div [ A.class "card face" ] [ Html.text c ]
+                        Html.div (cardLook room.deck c [ { name = "card face", on = True } ]) [ Html.text c ]
 
             _ ->
                 Html.div [ A.class "card none" ] []
@@ -1177,7 +1190,7 @@ tallyView i18n room =
                 (\c ->
                     Html.div [ A.class "bar" ]
                         [ Html.span [ A.class "bar-card" ] [ Html.text c.card ]
-                        , Html.span [ A.class "bar-fill", A.style "width" (String.fromInt (c.count * 100 // most) ++ "%") ] []
+                        , Html.span ([ A.style "width" (String.fromInt (c.count * 100 // most) ++ "%") ] ++ cardLook room.deck c.card [ { name = "bar-fill", on = True } ]) []
                         , Html.span [ A.class "bar-count" ] [ Html.text (String.fromInt c.count) ]
                         ]
                 )
@@ -1210,16 +1223,17 @@ hand i18n room me =
             (Array.map
                 (\card ->
                     Html.button
-                        [ A.classList [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
-                        , A.disabled (not open)
-                        , E.onClick
-                            (if card == mine then
-                                Do Withdraw
+                        (cardLook room.deck card [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
+                            ++ [ A.disabled (not open)
+                               , E.onClick
+                                    (if card == mine then
+                                        Do Withdraw
 
-                             else
-                                Do (Vote { card = card })
-                            )
-                        ]
+                                     else
+                                        Do (Vote { card = card })
+                                    )
+                               ]
+                        )
                         [ Html.text card ]
                 )
                 (Deck.cards room.deck)
@@ -1318,7 +1332,7 @@ historyView model room =
 
           else
             Html.table []
-                [ Html.thead [] [ Html.tr [] [ th (t "history.number"), th (t "history.story"), th (t "history.estimate"), th (t "history.votes") ] ]
+                [ Html.thead [] [ Html.tr [] [ th (t "history.number"), th (t "history.story"), th (t "history.estimate"), th (t "history.votes"), th (t "history.time") ] ]
                 , Html.tbody []
                     (Array.map
                         (\e ->
@@ -1333,6 +1347,7 @@ historyView model room =
                                     )
                                 , td e.agreed
                                 , td (String.join ", " (Array.map (\v -> v.name ++ " " ++ v.card) e.votes))
+                                , td (Summary.duration e.took)
                                 ]
                         )
                         room.history
