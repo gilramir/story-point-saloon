@@ -43,6 +43,7 @@ main =
 
 type alias Model =
     { token : String
+    , tab : String
     , name : String
     , code : String
     , role : Role
@@ -58,7 +59,9 @@ type alias Model =
 
 
 {-| Where the page is. `hello` is the message that (re)joins the room: the
-lobby's choice at first, and once in, a `Join` of that room by code. -}
+lobby's choice at first, and once in, a `Join` of that room by code.
+`Elsewhere` is a room this person has open in another tab, which this one
+may take over. -}
 type Screen
     = Starting
     | Failed String
@@ -67,6 +70,7 @@ type Screen
     | Connected { socket : WebSocket, hello : ClientMessage }
     | InRoom InRoomState
     | Lost { why : Text, hello : ClientMessage }
+    | Elsewhere { why : Text, hello : ClientMessage }
 
 
 type alias InRoomState =
@@ -109,6 +113,7 @@ themeFromName name =
 initial : Model
 initial =
     { token = ""
+    , tab = ""
     , name = ""
     , code = ""
     , role = Engineer
@@ -139,6 +144,7 @@ type Msg
     | Received String
     | Closed WebSocket.Close
     | Reconnect
+    | TakeOver
     | Do Action
     | LabelChanged String
     | EstimatePicked String
@@ -151,11 +157,12 @@ type Msg
 
 
 {-| What the browser keeps and knows: the room in the address, this
-browser's token, the name last used, the language and theme chosen (`""`
+browser's token and this tab's id, the name last used, the language and theme chosen (`""`
 and `"auto"` when none was), and the browser's preferred languages. -}
 type alias Saved =
     { room : String
     , token : String
+    , tab : String
     , name : String
     , language : String
     , theme : String
@@ -173,6 +180,11 @@ start =
                     browserToken
                         |> Task.andThen
                             (\t ->
+                                browserTab
+                                    |> Task.map (\tab -> { token = t, tab = tab })
+                            )
+                        |> Task.andThen
+                            (\ids ->
                                 savedName
                                     |> Task.andThen
                                         (\name ->
@@ -186,7 +198,8 @@ start =
                                                                         |> Task.map
                                                                             (\preferred ->
                                                                                 { room = room
-                                                                                , token = t
+                                                                                , token = ids.token
+                                                                                , tab = ids.tab
                                                                                 , name = name
                                                                                 , language = language
                                                                                 , theme = theme
@@ -239,6 +252,7 @@ update msg model =
                 next =
                     { model
                         | token = saved.token
+                        , tab = saved.tab
                         , name = saved.name
                         , code = saved.room
                         , language = saved.language
@@ -311,14 +325,14 @@ update msg model =
             just { model | deck = deck }
 
         CreateRoom ->
-            withName model (\name -> Create { token = model.token, name = name, deck = model.deck })
+            withName model (\name -> Create { token = model.token, tab = model.tab, name = name, deck = model.deck })
 
         JoinRoom ->
             if Protocol.cleanCode model.code == "" then
                 just { model | screen = Lobby { error = Just (say "error.enterCode") } }
 
             else
-                withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, name = name, role = model.role })
+                withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, tab = model.tab, name = name, role = model.role, takeOver = False })
 
         Listening _ ->
             just model
@@ -343,6 +357,14 @@ update msg model =
             when model.screen is
                 Lost { hello } ->
                     connect hello model
+
+                _ ->
+                    just model
+
+        TakeOver ->
+            when model.screen is
+                Elsewhere { hello } ->
+                    connect (takingOver hello) model
 
                 _ ->
                     just model
@@ -488,8 +510,10 @@ received text model =
                     Join
                         { code = room.code
                         , token = model.token
+                        , tab = model.tab
                         , name = model.name
                         , role = me |> Maybe.map .role |> Maybe.withDefault model.role
+                        , takeOver = False
                         }
 
                 fresh socket =
@@ -615,6 +639,12 @@ closeReason model close =
         "not-understood" ->
             say "error.notUnderstood"
 
+        "name-taken" ->
+            sayWith "error.nameTaken" [ { placeholder = "name", replacement = String.trim model.name } ]
+
+        "open-elsewhere" ->
+            say "error.openElsewhere"
+
         "joined-elsewhere" ->
             say "error.joinedElsewhere"
 
@@ -630,7 +660,11 @@ closed close model =
     in
     when model.screen is
         InRoom r ->
-            lost why r.hello (close.code == 1012) model
+            if close.reason == "joined-elsewhere" then
+                just { model | screen = Elsewhere { why = why, hello = r.hello } }
+
+            else
+                lost why r.hello (close.code == 1012) model
 
         Connected { hello } ->
             refusedOrLost close why hello model
@@ -644,11 +678,26 @@ closed close model =
 
 refusedOrLost : WebSocket.Close -> Text -> ClientMessage -> Model -> { model : Model, command : Command Msg }
 refusedOrLost close why hello model =
-    if close.code >= 4000 then
+    if close.reason == "open-elsewhere" then
+        just { model | screen = Elsewhere { why = why, hello = hello } }
+
+    else if close.code >= 4000 then
         just { model | screen = Lobby { error = Just why } }
 
     else
         lost why hello False model
+
+
+{-| The hello again, asking to take the room over from this person's other
+tab. -}
+takingOver : ClientMessage -> ClientMessage
+takingOver hello =
+    when hello is
+        Join j ->
+            Join { j | takeOver = True }
+
+        other ->
+            other
 
 
 {-| The connection is gone. A room that restarted is joined again by itself,
@@ -727,6 +776,12 @@ view model =
                         Html.div [ A.class "panel" ]
                             [ Html.p [] [ Html.text (I18n.text model.i18n why) ]
                             , Html.button [ E.onClick Reconnect ] [ Html.text (t "room.reconnect") ]
+                            ]
+
+                    Elsewhere { why } ->
+                        Html.div [ A.class "panel" ]
+                            [ Html.p [] [ Html.text (I18n.text model.i18n why) ]
+                            , Html.button [ E.onClick TakeOver ] [ Html.text (t "room.useHere") ]
                             ]
 
                     _ ->
@@ -1233,6 +1288,10 @@ socketUrl : Task x String
 
 @extern(js, "Page", "token")
 browserToken : Task x String
+
+
+@extern(js, "Page", "tab")
+browserTab : Task x String
 
 
 @extern(js, "Page", "savedName")

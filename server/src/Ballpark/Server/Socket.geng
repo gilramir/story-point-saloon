@@ -25,22 +25,23 @@ type alias Refusal =
 room by its code. The answer is the room's process and the member's id, or
 the close code and reason to close the connection with. A 4xxx close is the
 page's to explain, and its reason is a code the page translates: `no-room`,
-`no-name`, `name-too-long`, `join-first`, `not-understood`. -}
+`no-name`, `name-too-long`, `name-taken`, `open-elsewhere`, `join-first`,
+`not-understood`. -}
 hello : Pid -> String -> Task Never (Result Refusal { room : Pid, member : Int })
 hello socket text =
     when Protocol.decodeClient text is
-        Ok (Create { token, name, deck }) ->
+        Ok (Create { token, tab, name, deck }) ->
             when Protocol.cleanName name is
                 Err problem ->
                     Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
 
                 Ok clean ->
                     makeRoom 5 { deck = deck, pm = token }
-                        |> Task.andThen (\room -> enter room { pid = socket, token = token, name = clean, role = Room.Pm })
+                        |> Task.andThen (\room -> enter room { pid = socket, token = token, tab = tab, name = clean, role = Room.Pm, takeOver = False })
                         |> Task.map Ok
                         |> Task.onError (\refusal -> Task.succeed (Err refusal))
 
-        Ok (Join { code, token, name, role }) ->
+        Ok (Join { code, token, tab, name, role, takeOver }) ->
             when Protocol.cleanName name is
                 Err problem ->
                     Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
@@ -51,7 +52,7 @@ hello socket text =
                             (\found ->
                                 when found is
                                     Just room ->
-                                        enter room { pid = socket, token = token, name = clean, role = role }
+                                        enter room { pid = socket, token = token, tab = tab, name = clean, role = role, takeOver = takeOver }
                                             |> Task.map Ok
                                             |> Task.onError (\refusal -> Task.succeed (Err refusal))
 
@@ -77,7 +78,7 @@ received room member text =
     RoomServer.submit room member text
 
 
-enter : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task Refusal { room : Pid, member : Int }
+enter : Pid -> { pid : Pid, token : String, tab : String, name : String, role : Room.Role, takeOver : Bool } -> Task Refusal { room : Pid, member : Int }
 enter room who =
     RoomServer.join room who
         |> Task.mapError (\_ -> { code = 1011, why = "the room did not answer" })
@@ -86,6 +87,12 @@ enter room who =
                 when answer is
                     Ok member ->
                         Task.succeed { room = room, member = member }
+
+                    Err "name-taken" ->
+                        Task.fail { code = 4409, why = "name-taken" }
+
+                    Err "open-elsewhere" ->
+                        Task.fail { code = 4409, why = "open-elsewhere" }
 
                     Err why ->
                         Task.fail { code = 4400, why = why }

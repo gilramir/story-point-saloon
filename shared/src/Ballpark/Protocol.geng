@@ -8,6 +8,7 @@ module Ballpark.Protocol exposing
     , decodeServer
     , encodeClient
     , encodeServer
+    , joinRefusalCode
     , nameProblemCode
     )
 
@@ -23,7 +24,7 @@ sees it ([`State`](#ServerMessage)), and an action it refuses with why
 
 @docs ClientMessage, encodeClient, decodeClient
 @docs ServerMessage, encodeServer, decodeServer
-@docs cleanName, NameProblem, nameProblemCode, cleanCode
+@docs cleanName, NameProblem, nameProblemCode, joinRefusalCode, cleanCode
 
 -}
 
@@ -35,8 +36,8 @@ import Json.Encode as Encode exposing (Value)
 
 {-| What a page says. -}
 type ClientMessage
-    = Create { token : String, name : String, deck : Deck }
-    | Join { code : String, token : String, name : String, role : Role }
+    = Create { token : String, tab : String, name : String, deck : Deck }
+    | Join { code : String, token : String, tab : String, name : String, role : Role, takeOver : Bool }
     | Act Action
 
 
@@ -62,6 +63,18 @@ nameProblemCode problem =
 
         NameTooLong ->
             "name-too-long"
+
+
+{-| Why the room would not let someone in, as a code, which the server
+closes the connection with and the page translates. -}
+joinRefusalCode : Room.JoinRefusal -> String
+joinRefusalCode refusal =
+    when refusal is
+        Room.NameTaken ->
+            "name-taken"
+
+        Room.OpenElsewhere ->
+            "open-elsewhere"
 
 
 {-| A person's name as the room shows it: trimmed, and checked to be 1 to 40
@@ -100,19 +113,22 @@ encodeClient : ClientMessage -> String
 encodeClient message =
     Encode.encode 0
         (when message is
-            Create { token, name, deck } ->
+            Create { token, tab, name, deck } ->
                 tagged "create"
                     [ { key = "token", value = Encode.string token }
+                    , { key = "tab", value = Encode.string tab }
                     , { key = "name", value = Encode.string name }
                     , { key = "deck", value = Encode.string (Deck.name deck) }
                     ]
 
-            Join { code, token, name, role } ->
+            Join { code, token, tab, name, role, takeOver } ->
                 tagged "join"
                     [ { key = "code", value = Encode.string code }
                     , { key = "token", value = Encode.string token }
+                    , { key = "tab", value = Encode.string tab }
                     , { key = "name", value = Encode.string name }
                     , { key = "role", value = Encode.string (Room.roleName role) }
+                    , { key = "takeOver", value = Encode.bool takeOver }
                     ]
 
             Act action ->
@@ -193,17 +209,20 @@ clientDecoder kind =
     in
     when kind is
         "create" ->
-            Decode.map3 (\token name deck -> Create { token = token, name = name, deck = deck })
+            Decode.map4 (\token tab name deck -> Create { token = token, tab = tab, name = name, deck = deck })
                 (string "token")
+                (string "tab")
                 (string "name")
                 (Decode.field "deck" deckDecoder)
 
         "join" ->
-            Decode.map4 (\code token name role -> Join { code = code, token = token, name = name, role = role })
+            Decode.map6 (\code token tab name role takeOver -> Join { code = code, token = token, tab = tab, name = name, role = role, takeOver = takeOver })
                 (string "code")
                 (string "token")
+                (string "tab")
                 (string "name")
                 (Decode.field "role" roleDecoder)
+                (Decode.field "takeOver" Decode.bool)
 
         "vote" ->
             act (Decode.map (\card -> Vote { card = card }) (string "card"))

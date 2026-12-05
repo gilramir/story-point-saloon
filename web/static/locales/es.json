@@ -43,7 +43,8 @@
     "untitled": "Historia sin título",
     "connecting": "Conectando…",
     "joining": "Entrando…",
-    "reconnect": "Reconectar"
+    "reconnect": "Reconectar",
+    "useHere": "Usarla aquí"
   },
   "progress": {
     "noEngineers": "Esperando a que se unan ingenieros. Comparte el enlace de invitación.",
@@ -97,7 +98,9 @@
     "noRoom": "No existe la sala {{code}}. Una sala se cierra 30 minutos después de que todos se hayan ido.",
     "notUnderstood": "El servidor no entendió esta página. Recárgala e inténtalo de nuevo.",
     "connectionClosed": "Se cerró la conexión con el servidor.",
-    "joinedElsewhere": "Esta pestaña salió de la sala: volviste a entrar desde otra pestaña. Reconecta para usar esta.",
+    "joinedElsewhere": "Abriste esta sala en otra pestaña o ventana, así que esta salió de ella.",
+    "nameTaken": "Alguien en esta sala ya se llama {{name}}. Elige otro nombre.",
+    "openElsewhere": "Ya estás en esta sala en otra pestaña o ventana de este navegador.",
     "loading": "Esta página no pudo cargar sus textos."
   },
   "refusal": {

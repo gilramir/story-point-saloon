@@ -31,37 +31,39 @@ function socketUrl(succeed, fail) {
   succeed(scheme + "//" + location.host + dir + "ws");
 }
 
-// The token this tab is known by in every room: made once and kept.
-//
-// It is the tab's, in sessionStorage, not the browser's: two tabs are
-// two people, so a second tab opened on the invite link joins as someone new
-// rather than as the first tab's member (a PM's tab would make a second PM).
-// A reload keeps it, and so does a closed tab the browser reopens.
+// The token this browser is known by in every room: made once and kept, so a
+// reload, a closed tab or the room's link opened again is the same person (a
+// PM opening the link again is the PM).
 function token(succeed, fail) {
-  var key = "agile-ballpark-token";
-  var t = null;
-  try { t = sessionStorage.getItem(key); } catch (e) {}
-  if (!t) {
-    t = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + String(Date.now());
-    try { sessionStorage.setItem(key, t); } catch (e) {}
-  }
-  succeed(t);
+  succeed(kept(localStorage, "agile-ballpark-token"));
 }
 
-// The name this tab joined with, or for a new tab the name last used in this
-// browser, or "". Like the token, it is the tab's once used, so a reload of one
-// tab does not rejoin under the name another tab used last.
+// The id of this tab, which a reload keeps and a new tab does not. The room
+// lets a person in from one tab at a time, and tells a reload, which takes
+// the old connection's place, from a second tab, which must ask to.
+function tab(succeed, fail) {
+  succeed(kept(sessionStorage, "agile-ballpark-tab"));
+}
+
+function kept(storage, key) {
+  var t = null;
+  try { t = storage.getItem(key); } catch (e) {}
+  if (!t) {
+    t = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + String(Date.now());
+    try { storage.setItem(key, t); } catch (e) {}
+  }
+  return t;
+}
+
+// The name last used in this browser, or "".
 function savedName(succeed, fail) {
   var name = "";
-  try { name = sessionStorage.getItem("agile-ballpark-name") || localStorage.getItem("agile-ballpark-name") || ""; } catch (e) {}
+  try { name = localStorage.getItem("agile-ballpark-name") || ""; } catch (e) {}
   succeed(name);
 }
 
 function saveName(name, succeed, fail) {
-  try {
-    sessionStorage.setItem("agile-ballpark-name", name);
-    localStorage.setItem("agile-ballpark-name", name);
-  } catch (e) {}
+  try { localStorage.setItem("agile-ballpark-name", name); } catch (e) {}
   succeed({});
 }
 

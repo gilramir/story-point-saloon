@@ -1,4 +1,4 @@
-module Fixture exposing (crew, done, plainSuite)
+module Fixture exposing (crew, done, enter, plainSuite)
 
 {-| What the suites share: a room with a PM, two engineers and an observer. -}
 
@@ -30,9 +30,18 @@ crew =
         |> join "t-oz" "Oz" Observer
 
 
+{-| Join from the tab `"tab-" ++ token`, without taking over. A refusal
+leaves the room as it was, which the tests of `crew` would notice. -}
 join : String -> Room.Name -> Role -> Room -> Room
 join token name role room =
-    (Room.join { token = token, name = name, role = role } room).room
+    enter { token = token, tab = "tab-" ++ token, name = name, role = role, takeOver = False } room
+        |> Result.map .room
+        |> Result.withDefault room
+
+
+enter : { token : String, tab : String, name : Room.Name, role : Role, takeOver : Bool } -> Room -> Result Room.JoinRefusal { room : Room, id : Int }
+enter who room =
+    Room.join who room
 
 
 {-| Apply each action in turn, by member id, failing on the first refusal. -}

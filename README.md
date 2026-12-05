@@ -46,9 +46,14 @@ server) and for JavaScript (the page).
   (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
   is left out unless the PM ticks "Include each person's vote". The Markdown
   totals the points of the numbered decks.
-- **Reconnecting:** each tab keeps a token, so a reload or a dropped
-  connection comes back as the same person, with their vote. A second tab is
-  a second person: open the invite link in another tab to try a room alone.
+- **Reconnecting:** each browser keeps a token, so a reload, a dropped
+  connection or the room's link opened again comes back as the same person,
+  with their role and their vote; a PM who closed the tab is the PM again.
+- **One tab per person.** Opening a room you are already in from another tab
+  is refused, with a button to move there; the first tab then says it has
+  left. To try a room alone, use a second browser or a private window.
+- **Names are unique** in a room, whatever their case, so the summary's votes
+  are told apart.
 - **No accounts and no database.** A room lives in the server's memory and
   closes 30 minutes after the last person leaves.
 - **English and Spanish.** The page speaks the first of the browser's

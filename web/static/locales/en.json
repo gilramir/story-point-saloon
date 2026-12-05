@@ -43,7 +43,8 @@
     "untitled": "Untitled story",
     "connecting": "Connecting…",
     "joining": "Joining…",
-    "reconnect": "Reconnect"
+    "reconnect": "Reconnect",
+    "useHere": "Use it here"
   },
   "progress": {
     "noEngineers": "Waiting for engineers to join. Share the invite link.",
@@ -97,7 +98,9 @@
     "noRoom": "There is no room {{code}}. A room closes 30 minutes after everyone has left.",
     "notUnderstood": "The server did not understand this page. Reload it and try again.",
     "connectionClosed": "The connection to the server closed.",
-    "joinedElsewhere": "This tab left the room: you joined it again from another tab. Reconnect to use this one instead.",
+    "joinedElsewhere": "You opened this room in another tab or window, so this one has left it.",
+    "nameTaken": "Someone in this room is already called {{name}}. Pick another name.",
+    "openElsewhere": "You are already in this room in another tab or window of this browser.",
     "loading": "This page could not load its text."
   },
   "refusal": {

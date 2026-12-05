@@ -1,9 +1,9 @@
 module RoomTests exposing (suite)
 
 import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Room as Room exposing (Action(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
+import Ballpark.Room as Room exposing (Action(..), JoinRefusal(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
 import Expect
-import Fixture exposing (crew, done)
+import Fixture exposing (crew, done, enter)
 import Task
 import Test.Runner.UnitNode as U
 
@@ -24,6 +24,12 @@ shown you room =
     Array.map .vote (Room.viewFor you room).members
 
 
+{-| Someone new joins from their own tab. -}
+newcomer : String -> Room.Name -> Role -> Room -> Result JoinRefusal { room : Room, id : Int }
+newcomer token name role room =
+    enter { token = token, tab = "tab-" ++ token, name = name, role = role, takeOver = False } room
+
+
 phaseOf : Result Refusal Room -> Result Refusal Phase
 phaseOf =
     Result.map .phase
@@ -34,36 +40,62 @@ suite =
     Fixture.plainSuite "Room"
         [ U.test "only the PM's token is the PM; anyone else asking to be is an engineer" <| \_ ->
             Task.succeed
-                (Expect.equal [ Pm, Engineer, Engineer, Observer, Engineer ]
-                    ((Room.join { token = "t-eve", name = "Eve", role = Pm } crew).room.members |> Array.map .role)
+                (Expect.equal (Ok [ Pm, Engineer, Engineer, Observer, Engineer ])
+                    (newcomer "t-eve" "Eve" Pm crew |> Result.map (\joined -> joined.room.members |> Array.map .role))
                 )
         , U.test "the PM is the PM whenever they join, first or not" <| \_ ->
             Task.succeed
-                (Expect.equal [ Engineer, Pm ]
+                (Expect.equal (Ok [ Engineer, Pm ])
                     (Room.new { code = "X", deck = Fibonacci, pm = "t-pat" }
-                        |> Room.join { token = "t-ann", name = "Ann", role = Engineer }
-                        |> .room
-                        |> Room.join { token = "t-pat", name = "Pat", role = Observer }
-                        |> .room
-                        |> .members
-                        |> Array.map .role
+                        |> newcomer "t-ann" "Ann" Engineer
+                        |> Result.andThen (\joined -> newcomer "t-pat" "Pat" Observer joined.room)
+                        |> Result.map (\joined -> joined.room.members |> Array.map .role)
                     )
                 )
-        , U.test "joining again with the same token is the same member, with a new name and the old role" <| \_ ->
-            let
-                again =
-                    crew
-                        |> Room.leave 2
-                        |> Room.join { token = "t-ann", name = "Annie", role = Observer }
-            in
+        , U.test "joining again with the same token, from a new tab, is the same member, with a new name and the old role" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    { id = 2, count = 4, name = Just "Annie", role = Just Engineer, connected = Just True }
-                    { id = again.id
-                    , count = Array.length again.room.members
-                    , name = Array.get 1 again.room.members |> Maybe.map .name
-                    , role = Array.get 1 again.room.members |> Maybe.map .role
-                    , connected = Array.get 1 again.room.members |> Maybe.map .connected
+                    (Ok { id = 2, count = 4, name = Just "Annie", role = Just Engineer, connected = Just True })
+                    (crew
+                        |> Room.leave 2
+                        |> enter { token = "t-ann", tab = "a new tab", name = "Annie", role = Observer, takeOver = False }
+                        |> Result.map
+                            (\again ->
+                                { id = again.id
+                                , count = Array.length again.room.members
+                                , name = Array.get 1 again.room.members |> Maybe.map .name
+                                , role = Array.get 1 again.room.members |> Maybe.map .role
+                                , connected = Array.get 1 again.room.members |> Maybe.map .connected
+                                }
+                            )
+                    )
+                )
+        , U.test "a PM who left and opens the room again in a new tab is the PM" <| \_ ->
+            Task.succeed
+                (Expect.equal (Ok (Just Pm))
+                    (crew
+                        |> Room.leave 1
+                        |> enter { token = "t-pat", tab = "another tab", name = "Pat", role = Engineer, takeOver = False }
+                        |> Result.map (\again -> Array.get 0 again.room.members |> Maybe.map .role)
+                    )
+                )
+        , U.test "someone still connected from another tab is refused, unless they take over" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    { asked = Err OpenElsewhere, took = Ok 1, reloaded = Ok 1 }
+                    { asked = enter { token = "t-pat", tab = "another tab", name = "Pat", role = Pm, takeOver = False } crew |> Result.map .id
+                    , took = enter { token = "t-pat", tab = "another tab", name = "Pat", role = Pm, takeOver = True } crew |> Result.map .id
+                    , reloaded = enter { token = "t-pat", tab = "tab-t-pat", name = "Pat", role = Pm, takeOver = False } crew |> Result.map .id
+                    }
+                )
+        , U.test "a name another member has is refused, whatever its case, even while they are away" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    { same = Err NameTaken, otherCase = Err NameTaken, away = Err NameTaken, mine = Ok 2 }
+                    { same = newcomer "t-eve" "Ann" Engineer crew |> Result.map .id
+                    , otherCase = newcomer "t-eve" "aNN" Engineer crew |> Result.map .id
+                    , away = newcomer "t-eve" "Bo" Engineer (Room.leave 3 crew) |> Result.map .id
+                    , mine = enter { token = "t-ann", tab = "tab-t-ann", name = "ANN", role = Engineer, takeOver = False } crew |> Result.map .id
                     }
                 )
         , U.test "before the reveal, a member sees their own card and only that the others voted" <| \_ ->
@@ -188,25 +220,24 @@ suite =
                     , done [ vote 2 "5", by 1 (SwitchDeck { deck = TShirt }) ] crew |> Result.map .deck
                     ]
                 )
-        , U.test "progress counts the connected engineers and those of them who voted" <|
-            \_ ->
-                Task.succeed
-                    (Expect.equal
-                        (Ok [ { engineers = 2, voted = 1, remaining = 1 }, { engineers = 1, voted = 1, remaining = 0 } ])
-                        (done [ vote 2 "5" ] crew
-                            |> Result.map
-                                (\room ->
-                                    Array.map
-                                        (\r ->
-                                            let
-                                                p =
-                                                    Room.progress (Room.viewFor 4 r)
-                                            in
-                                            { engineers = p.engineers, voted = p.voted, remaining = Room.remaining p }
-                                        )
-                                        [ room, Room.leave 3 room ]
-                                )
-                        )
+        , U.test "progress counts the connected engineers and those of them who voted" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    (Ok [ { engineers = 2, voted = 1, remaining = 1 }, { engineers = 1, voted = 1, remaining = 0 } ])
+                    (done [ vote 2 "5" ] crew
+                        |> Result.map
+                            (\room ->
+                                Array.map
+                                    (\r ->
+                                        let
+                                            p =
+                                                Room.progress (Room.viewFor 4 r)
+                                        in
+                                        { engineers = p.engineers, voted = p.voted, remaining = Room.remaining p }
+                                    )
+                                    [ room, Room.leave 3 room ]
+                            )
                     )
+                )
         , U.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err NotInRoom) (phaseOf (done [ vote 9 "5" ] crew)))
         ]

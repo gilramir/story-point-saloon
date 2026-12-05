@@ -17,10 +17,11 @@ monitored, so a closed tab counts as gone. When the last one goes, the room
 sets a timer, and if nobody has come back when it fires, the process stops,
 and its code is free again.
 
-**One connection per member.** A member who joins again while their earlier
-connection is still open, from a tab the browser duplicated with its token,
-is answered on the new one, and the earlier is closed with 4409
-`joined-elsewhere`, so it says so rather than falling silent.
+**One connection per member.** `Ballpark.Room.join` refuses a member who is
+still connected from another tab, unless they take the room over. When they
+do, or when a tab reloads before the room has heard its old page go, the new
+connection is the one answered, and the earlier one is closed with 4409
+`joined-elsewhere`, so that it says so rather than falling silent.
 
 **A room that crashes starts again empty**, under the same code, deck and
 PM, since those are what its supervisor started it with. The pages see their
@@ -54,7 +55,7 @@ type alias State =
 
 
 type Request
-    = Join { pid : Pid, token : String, name : String, role : String }
+    = Join { pid : Pid, token : String, tab : String, name : String, role : String, takeOver : Bool }
 
 
 type Submitted
@@ -88,9 +89,9 @@ spec made =
 {-| Join the room from the WebSocket handled by `pid`. The answer is the
 member's id, which the handler passes with each message after, or why the
 room refused. -}
-join : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task CallError (Result String Int)
+join : Pid -> { pid : Pid, token : String, tab : String, name : String, role : Room.Role, takeOver : Bool } -> Task CallError (Result String Int)
 join room who =
-    Client.call room (Join { pid = who.pid, token = who.token, name = who.name, role = Room.roleName who.role })
+    Client.call room (Join { pid = who.pid, token = who.token, tab = who.tab, name = who.name, role = Room.roleName who.role, takeOver = who.takeOver })
 
 
 {-| A message from the page of member `id`, for the room to apply. -}
@@ -117,42 +118,48 @@ handleCall request =
         )
 
 
-joinAs : { pid : Pid, token : String, name : String, role : String } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
+joinAs : { pid : Pid, token : String, tab : String, name : String, role : String, takeOver : Bool } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
 joinAs who name state =
-    let
-        joined =
-            Room.join
-                { token = who.token
-                , name = name
-                , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
-                }
-                state.room
-
-        connection =
-            state.connections + 1
-
-        next =
-            { state
-                | room = joined.room
-                , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
-                , connections = connection
+    when
+        Room.join
+            { token = who.token
+            , tab = who.tab
+            , name = name
+            , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
+            , takeOver = who.takeOver
             }
+            state.room
+    is
+        Err refusal ->
+            Task.succeed { reply = Err (Protocol.joinRefusalCode refusal), state = state }
 
-        -- the member's earlier connection, if it is still open, is closed:
-        -- the room sends to one connection per member, and the earlier one
-        -- would otherwise stop hearing from it without knowing
-        earlier =
-            when Dict.get joined.id state.sockets is
-                Just socket ->
-                    replaced socket.pid
+        Ok joined ->
+            let
+                connection =
+                    state.connections + 1
 
-                Nothing ->
-                    Task.succeed {}
-    in
-    earlier
-        |> Task.andThen (\_ -> Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection }))
-        |> Task.andThen (\_ -> broadcast next)
-        |> Task.map (\_ -> { reply = Ok joined.id, state = next })
+                next =
+                    { state
+                        | room = joined.room
+                        , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
+                        , connections = connection
+                    }
+
+                -- the member's earlier connection, if it is still open, is
+                -- closed: they took the room over from another tab, or this
+                -- tab reloaded before the room heard the old page go
+                earlier =
+                    when Dict.get joined.id state.sockets is
+                        Just socket ->
+                            replaced socket.pid
+
+                        Nothing ->
+                            Task.succeed {}
+            in
+            earlier
+                |> Task.andThen (\_ -> Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection }))
+                |> Task.andThen (\_ -> broadcast next)
+                |> Task.map (\_ -> { reply = Ok joined.id, state = next })
 
 
 handleCast : Submitted -> Server.Cast State

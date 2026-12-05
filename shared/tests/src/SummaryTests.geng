@@ -84,24 +84,23 @@ suite =
                 (Expect.equal True
                     (String.contains "| 1 | PROJ-1 Login \\| SSO | 8 | Ann 5, Bo 8, Cy ? |" (Summary.markdown Summary.english { withVotes = True } "ABC234" rounds))
                 )
-        , U.test "a summary is written in the words it is given" <|
-            \_ ->
-                let
-                    words =
-                        { english
-                            | title = \code -> "Sala " ++ code
-                            , story = "Historia"
-                            , round = \n -> "Historia " ++ String.fromInt n
-                            , range = \r -> r.low ++ " a " ++ r.high
-                            , voteCount = \n -> String.fromInt n ++ " votos"
-                            , total = \_ -> ""
-                        }
-                in
-                Task.succeed
-                    (Expect.equal
-                        [ "## Sala ABC234", "", "| # | Historia | Estimate | Votes |", "|---|---|---|---|", "| 2 | Historia 2 | 3 | 3 (2 votos) |", "", "", "" ]
-                        (String.split "\n" (Summary.markdown words { withVotes = False } "ABC234" (Array.slice 1 2 rounds)))
-                    )
+        , U.test "a summary is written in the words it is given" <| \_ ->
+            let
+                words =
+                    { english
+                        | title = \code -> "Sala " ++ code
+                        , story = "Historia"
+                        , round = \n -> "Historia " ++ String.fromInt n
+                        , range = \r -> r.low ++ " a " ++ r.high
+                        , voteCount = \n -> String.fromInt n ++ " votos"
+                        , total = \_ -> ""
+                    }
+            in
+            Task.succeed
+                (Expect.equal
+                    [ "## Sala ABC234", "", "| # | Historia | Estimate | Votes |", "|---|---|---|---|", "| 2 | Historia 2 | 3 | 3 (2 votos) |", "", "", "" ]
+                    (String.split "\n" (Summary.markdown words { withVotes = False } "ABC234" (Array.slice 1 2 rounds)))
+                )
         , U.test "an empty session says so" <| \_ ->
             Task.succeed
                 (Expect.equal "## Agile Ballpark: room ABC234\n\nNo stories estimated yet.\n"

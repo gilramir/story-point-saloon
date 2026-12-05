@@ -27,7 +27,10 @@ async function check(name, body) {
 // A page: its socket, every text it was sent, and the messages not yet
 // waited for, so that a message that came before the test asked for it is
 // still found.
+// A page that says hello. Its tab is its token's unless it says otherwise,
+// and a join does not take over unless it says so.
 function page(hello) {
+  hello = { tab: `${hello.token}-tab`, ...(hello.type === "join" ? { takeOver: false } : {}), ...hello };
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(wsUrl);
     const p = { socket, texts: [], inbox: [], waiter: null, closed: null };
@@ -154,7 +157,7 @@ await check("the PM records the estimate and the next story starts", async () =>
 await check("someone who reconnects is the same person", async () => {
   ann.socket.close();
   await next(pm, state((r) => !named(r, "Ann").connected), "Ann away");
-  const again = await page({ type: "join", code, token: "e2e-ann", name: "Ann", role: "observer" });
+  const again = await page({ type: "join", code, token: "e2e-ann", tab: "a new tab", name: "Ann", role: "observer" });
   const seen = await next(again, state((r) => true), "Ann back");
   assert.equal(seen.room.you, named(made.room, "Pat").id + 1);
   assert.equal(named(seen.room, "Ann").role, "engineer");
@@ -162,14 +165,28 @@ await check("someone who reconnects is the same person", async () => {
   again.socket.close();
 });
 
-await check("joining again from a second connection closes the first with why", async () => {
-  const first = await page({ type: "join", code, token: "e2e-cy", name: "Cy", role: "engineer" });
+await check("a person is in a room from one tab at a time", async () => {
+  const hello = { type: "join", code, token: "e2e-cy", name: "Cy", role: "engineer" };
+  const first = await page({ ...hello, tab: "cy-1" });
   await next(first, state((r) => true), "Cy in");
-  const second = await page({ type: "join", code, token: "e2e-cy", name: "Cy", role: "engineer" });
-  await next(second, state((r) => true), "Cy in again");
+  // a second tab is refused, and the first stays
+  const second = await page({ ...hello, tab: "cy-2" });
+  assert.deepEqual(await closed(second), { code: 4409, reason: "open-elsewhere" });
+  assert.equal(first.closed, null);
+  // until it takes over, which closes the first
+  const third = await page({ ...hello, tab: "cy-2", takeOver: true });
+  await next(third, state((r) => named(r, "Cy")?.connected === true), "Cy took over");
   assert.deepEqual(await closed(first), { code: 4409, reason: "joined-elsewhere" });
-  await next(pm, state((r) => named(r, "Cy")?.connected === true), "Cy still there");
-  second.socket.close();
+  // the same tab joining again is a reload, and takes over without asking
+  const reloaded = await page({ ...hello, tab: "cy-2" });
+  await next(reloaded, state((r) => true), "Cy reloaded");
+  assert.deepEqual(await closed(third), { code: 4409, reason: "joined-elsewhere" });
+  reloaded.socket.close();
+});
+
+await check("a name someone in the room has is refused, whatever its case", async () => {
+  const dan = await page({ type: "join", code, token: "e2e-dan", name: "  bO ", role: "engineer" });
+  assert.deepEqual(await closed(dan), { code: 4409, reason: "name-taken" });
 });
 
 await check("a room that does not exist closes the connection with why", async () => {

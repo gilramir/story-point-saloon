@@ -11,8 +11,9 @@ import Test.Runner.UnitNode as U
 
 clientMessages : Array ClientMessage
 clientMessages =
-    [ Create { token = "t", name = "Pat \"the PM\"", deck = TShirt }
-    , Join { code = "ABC234", token = "t2", name = "Ann", role = Observer }
+    [ Create { token = "t", tab = "tab 1", name = "Pat \"the PM\"", deck = TShirt }
+    , Join { code = "ABC234", token = "t2", tab = "tab 2", name = "Ann", role = Observer, takeOver = False }
+    , Join { code = "ABC234", token = "t2", tab = "tab 3", name = "Ann", role = Engineer, takeOver = True }
     , Act (Vote { card = "☕" })
     , Act Withdraw
     , Act Reveal
@@ -68,26 +69,25 @@ suite =
                 (Expect.equal (Ok (Refused (NoSuchCard { card = "XL" })))
                     (Protocol.decodeServer (Protocol.encodeServer (Refused (NoSuchCard { card = "XL" }))))
                 )
-        , U.test "every refusal comes back as itself" <|
-            \_ ->
-                let
-                    refusals =
-                        [ NotInRoom
-                        , PmOnly
-                        , EngineersOnly
-                        , AlreadyRevealed
-                        , NoSuchCard { card = "XL" }
-                        , RevealFirst
-                        , NoSuchEstimate { estimate = "?" }
-                        , DeckLocked
-                        , AlreadyJoined
-                        , NotUnderstood
-                        ]
-                in
-                Task.succeed
-                    (Expect.equal (Array.map (\r -> Ok (Refused r)) refusals)
-                        (Array.map (\r -> Protocol.decodeServer (Protocol.encodeServer (Refused r))) refusals)
-                    )
+        , U.test "every refusal comes back as itself" <| \_ ->
+            let
+                refusals =
+                    [ NotInRoom
+                    , PmOnly
+                    , EngineersOnly
+                    , AlreadyRevealed
+                    , NoSuchCard { card = "XL" }
+                    , RevealFirst
+                    , NoSuchEstimate { estimate = "?" }
+                    , DeckLocked
+                    , AlreadyJoined
+                    , NotUnderstood
+                    ]
+            in
+            Task.succeed
+                (Expect.equal (Array.map (\r -> Ok (Refused r)) refusals)
+                    (Array.map (\r -> Protocol.decodeServer (Protocol.encodeServer (Refused r))) refusals)
+                )
         , U.test "a message that is not one says why" <| \_ ->
             Task.succeed
                 (Expect.equal [ True, True ]
