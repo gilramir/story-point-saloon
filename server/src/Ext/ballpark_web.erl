@@ -9,7 +9,7 @@
 
 -behaviour(cowboy_websocket).
 
--export([listen/2, code/2]).
+-export([listen/2, code/2, replaced/3]).
 -export([init/2, websocket_init/1, websocket_handle/2, websocket_info/2]).
 
 -define(SOCKET, 'app@Ballpark@Server@Socket').
@@ -31,6 +31,12 @@ listen(Succeed, _Fail) ->
     _ = cowboy:stop_listener(ballpark_http),
     {ok, _} = cowboy:start_clear(ballpark_http, [{port, Port}], #{env => #{dispatch => Dispatch}}),
     logger:notice("Agile Ballpark is on http://localhost:~b/", [Port]),
+    Succeed(#{}).
+
+%% `Ballpark.Server.Room.replaced': tell a WebSocket's process that its member
+%% has joined from another connection, which closes this one.
+replaced({pid, Pid}, Succeed, _Fail) ->
+    Pid ! replaced,
     Succeed(#{}).
 
 %% `Ballpark.Server.Socket.newCode': six characters, from an alphabet without
@@ -69,6 +75,8 @@ websocket_info(Text, State) when is_binary(Text) ->
 websocket_info(ping, State) ->
     erlang:send_after(?PING, self(), ping),
     {[ping], State};
+websocket_info(replaced, State) ->
+    {[{close, 4409, <<"joined-elsewhere">>}], State};
 websocket_info({'DOWN', _, process, _, _}, State) ->
     {[{close, 1012, <<"the room restarted">>}], State};
 websocket_info(_Message, State) ->

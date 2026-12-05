@@ -97,6 +97,7 @@
     "noRoom": "There is no room {{code}}. A room closes 30 minutes after everyone has left.",
     "notUnderstood": "The server did not understand this page. Reload it and try again.",
     "connectionClosed": "The connection to the server closed.",
+    "joinedElsewhere": "This tab left the room: you joined it again from another tab. Reconnect to use this one instead.",
     "loading": "This page could not load its text."
   },
   "refusal": {

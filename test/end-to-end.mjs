@@ -162,6 +162,16 @@ await check("someone who reconnects is the same person", async () => {
   again.socket.close();
 });
 
+await check("joining again from a second connection closes the first with why", async () => {
+  const first = await page({ type: "join", code, token: "e2e-cy", name: "Cy", role: "engineer" });
+  await next(first, state((r) => true), "Cy in");
+  const second = await page({ type: "join", code, token: "e2e-cy", name: "Cy", role: "engineer" });
+  await next(second, state((r) => true), "Cy in again");
+  assert.deepEqual(await closed(first), { code: 4409, reason: "joined-elsewhere" });
+  await next(pm, state((r) => named(r, "Cy")?.connected === true), "Cy still there");
+  second.socket.close();
+});
+
 await check("a room that does not exist closes the connection with why", async () => {
   const lost = await page({ type: "join", code: "ZZZZZZ", token: "e2e-x", name: "X", role: "engineer" });
   const c = await closed(lost);

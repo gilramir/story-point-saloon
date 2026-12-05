@@ -31,27 +31,37 @@ function socketUrl(succeed, fail) {
   succeed(scheme + "//" + location.host + dir + "ws");
 }
 
-// The token this browser is known by in every room: made once and kept.
+// The token this tab is known by in every room: made once and kept.
+//
+// It is the tab's, in sessionStorage, not the browser's: two tabs are
+// two people, so a second tab opened on the invite link joins as someone new
+// rather than as the first tab's member (a PM's tab would make a second PM).
+// A reload keeps it, and so does a closed tab the browser reopens.
 function token(succeed, fail) {
   var key = "agile-ballpark-token";
   var t = null;
-  try { t = localStorage.getItem(key); } catch (e) {}
+  try { t = sessionStorage.getItem(key); } catch (e) {}
   if (!t) {
     t = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + String(Date.now());
-    try { localStorage.setItem(key, t); } catch (e) {}
+    try { sessionStorage.setItem(key, t); } catch (e) {}
   }
   succeed(t);
 }
 
-// The name last used in this browser, or "".
+// The name this tab joined with, or for a new tab the name last used in this
+// browser, or "". Like the token, it is the tab's once used, so a reload of one
+// tab does not rejoin under the name another tab used last.
 function savedName(succeed, fail) {
   var name = "";
-  try { name = localStorage.getItem("agile-ballpark-name") || ""; } catch (e) {}
+  try { name = sessionStorage.getItem("agile-ballpark-name") || localStorage.getItem("agile-ballpark-name") || ""; } catch (e) {}
   succeed(name);
 }
 
 function saveName(name, succeed, fail) {
-  try { localStorage.setItem("agile-ballpark-name", name); } catch (e) {}
+  try {
+    sessionStorage.setItem("agile-ballpark-name", name);
+    localStorage.setItem("agile-ballpark-name", name);
+  } catch (e) {}
   succeed({});
 }
 

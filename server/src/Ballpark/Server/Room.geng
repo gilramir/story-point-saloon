@@ -17,6 +17,11 @@ monitored, so a closed tab counts as gone. When the last one goes, the room
 sets a timer, and if nobody has come back when it fires, the process stops,
 and its code is free again.
 
+**One connection per member.** A member who joins again while their earlier
+connection is still open, from a tab the browser duplicated with its token,
+is answered on the new one, and the earlier is closed with 4409
+`joined-elsewhere`, so it says so rather than falling silent.
+
 **A room that crashes starts again empty**, under the same code, deck and
 PM, since those are what its supervisor started it with. The pages see their
 connection close, reconnect, and join again with their tokens. The rounds
@@ -132,8 +137,20 @@ joinAs who name state =
                 , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
                 , connections = connection
             }
+
+        -- the member's earlier connection, if it is still open, is closed:
+        -- the room sends to one connection per member, and the earlier one
+        -- would otherwise stop hearing from it without knowing
+        earlier =
+            when Dict.get joined.id state.sockets is
+                Just socket ->
+                    replaced socket.pid
+
+                Nothing ->
+                    Task.succeed {}
     in
-    Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection })
+    earlier
+        |> Task.andThen (\_ -> Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection }))
         |> Task.andThen (\_ -> broadcast next)
         |> Task.map (\_ -> { reply = Ok joined.id, state = next })
 
@@ -241,3 +258,9 @@ tell id message state =
 
         Nothing ->
             Task.succeed {}
+
+
+{-| Close the connection handled by this process: its member has joined
+again from another one (`ballpark_web`, 4409 `joined-elsewhere`). -}
+@extern(erlang, "ballpark_web", "replaced")
+replaced : Pid -> Task x {}

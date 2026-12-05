@@ -6,5 +6,5 @@ source "$(dirname "$0")/env.sh"
 cd "$root/web"
 mkdir -p out
 geng make Main --output=out/main.js
-cp static/index.html out/
+cp static/index.html static/favicon.svg out/
 rm -rf out/locales && cp -r static/locales out/locales

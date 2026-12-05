@@ -615,6 +615,9 @@ closeReason model close =
         "not-understood" ->
             say "error.notUnderstood"
 
+        "joined-elsewhere" ->
+            say "error.joinedElsewhere"
+
         _ ->
             say "error.connectionClosed"
 
