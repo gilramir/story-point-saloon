@@ -140,7 +140,8 @@ A restart empties the rooms, so update between meetings.
 This was tried on Linux Mint 22.3, which is Ubuntu 24.04 underneath: the
 unit as a user service, with the memory limit holding and the program
 running as user 101000 on the machine, and `saloon-usage` reading its lines
-from the user journal. Steps 3 and 5, which need root, were not.
+from the user journal. Then every step was followed on a VPS, which serves
+it at <https://hangil.app/saloon/>, under a path on an existing site.
 
 ## How much it is used
 

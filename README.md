@@ -7,6 +7,9 @@ else's card until the last engineer has voted. Then the PM records the
 estimate the team agreed on and moves to the next story. At the end, the PM
 copies the session's summary as Markdown or downloads it as CSV.
 
+It is running at <https://hangil.app/saloon/>: open a room there and share
+its link.
+
 ![The last engineer's view: Ann's and Bo's cards dealt face down on the felt, a cactus and a fire tossed across the table, the clock at 0:02, and "They're waiting for you" over a hand of cards from cool teal to hot red](docs/voting.png)
 
 It is also an example of [Geng](https://geng-lang.org): one
