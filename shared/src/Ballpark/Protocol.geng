@@ -36,15 +36,19 @@ import Json.Encode as Encode exposing (Value)
 
 {-| What a page says. -}
 type ClientMessage
-    = Create { token : String, tab : String, name : String, deck : Deck }
-    | Join { code : String, token : String, tab : String, name : String, role : Role, takeOver : Bool }
+    = Create { token : String, tab : String, name : String, color : String, deck : Deck }
+    | Join { code : String, token : String, tab : String, name : String, color : String, role : Role, takeOver : Bool }
     | Act Action
+    | Toss { emoji : String }
 
 
-{-| What the server says. -}
+{-| What the server says. `Tossed` is a member tossing one of
+[`Room.reactions`](Ballpark-Room#reactions) across the table, which the room
+does not keep. -}
 type ServerMessage
     = State View
     | Refused Refusal
+    | Tossed { by : Int, emoji : String }
 
 
 {-| What is wrong with a name: nothing there, or more than 40 characters. -}
@@ -113,26 +117,31 @@ encodeClient : ClientMessage -> String
 encodeClient message =
     Encode.encode 0
         (when message is
-            Create { token, tab, name, deck } ->
+            Create { token, tab, name, color, deck } ->
                 tagged "create"
                     [ { key = "token", value = Encode.string token }
                     , { key = "tab", value = Encode.string tab }
                     , { key = "name", value = Encode.string name }
+                    , { key = "color", value = Encode.string color }
                     , { key = "deck", value = Encode.string (Deck.name deck) }
                     ]
 
-            Join { code, token, tab, name, role, takeOver } ->
+            Join { code, token, tab, name, color, role, takeOver } ->
                 tagged "join"
                     [ { key = "code", value = Encode.string code }
                     , { key = "token", value = Encode.string token }
                     , { key = "tab", value = Encode.string tab }
                     , { key = "name", value = Encode.string name }
+                    , { key = "color", value = Encode.string color }
                     , { key = "role", value = Encode.string (Room.roleName role) }
                     , { key = "takeOver", value = Encode.bool takeOver }
                     ]
 
             Act action ->
                 encodeAction action
+
+            Toss { emoji } ->
+                tagged "toss" [ { key = "emoji", value = Encode.string emoji } ]
         )
 
 
@@ -162,6 +171,9 @@ encodeAction action =
 
         SwitchDeck { deck } ->
             tagged "deck" [ { key = "deck", value = Encode.string (Deck.name deck) } ]
+
+        SetLimit { seconds } ->
+            tagged "limit" [ { key = "seconds", value = Encode.int seconds } ]
 
 
 deckDecoder : Decoder Deck
@@ -212,18 +224,20 @@ clientDecoder kind =
     in
     when kind is
         "create" ->
-            Decode.map4 (\token tab name deck -> Create { token = token, tab = tab, name = name, deck = deck })
+            Decode.map5 (\token tab name color deck -> Create { token = token, tab = tab, name = name, color = color, deck = deck })
                 (string "token")
                 (string "tab")
                 (string "name")
+                (string "color")
                 (Decode.field "deck" deckDecoder)
 
         "join" ->
-            Decode.map6 (\code token tab name role takeOver -> Join { code = code, token = token, tab = tab, name = name, role = role, takeOver = takeOver })
+            Decode.map7 (\code token tab name color role takeOver -> Join { code = code, token = token, tab = tab, name = name, color = color, role = role, takeOver = takeOver })
                 (string "code")
                 (string "token")
                 (string "tab")
                 (string "name")
+                (string "color")
                 (Decode.field "role" roleDecoder)
                 (Decode.field "takeOver" Decode.bool)
 
@@ -251,6 +265,12 @@ clientDecoder kind =
         "deck" ->
             act (Decode.map (\deck -> SwitchDeck { deck = deck }) (Decode.field "deck" deckDecoder))
 
+        "limit" ->
+            act (Decode.map (\seconds -> SetLimit { seconds = seconds }) (Decode.field "seconds" Decode.int))
+
+        "toss" ->
+            Decode.map (\emoji -> Toss { emoji = emoji }) (string "emoji")
+
         _ ->
             Decode.fail ("no message named " ++ kind)
 
@@ -265,6 +285,9 @@ encodeServer message =
 
             Refused refusal ->
                 tagged "refused" (encodeRefusal refusal)
+
+            Tossed { by, emoji } ->
+                tagged "tossed" [ { key = "by", value = Encode.int by }, { key = "emoji", value = Encode.string emoji } ]
         )
 
 
@@ -278,6 +301,7 @@ encodeView view =
         , { key = "now", value = Encode.int view.now }
         , { key = "round", value = Encode.int view.round }
         , { key = "label", value = Encode.string view.label }
+        , { key = "limit", value = Encode.int view.limit }
         , { key = "members", value = Encode.array encodeMember view.members }
         , { key = "history", value = Encode.array encodeEstimated view.history }
         ]
@@ -291,6 +315,7 @@ encodeMember member =
         ([ { key = "id", value = Encode.int member.id }
          , { key = "name", value = Encode.string member.name }
          , { key = "role", value = Encode.string (Room.roleName member.role) }
+         , { key = "color", value = Encode.string member.color }
          , { key = "connected", value = Encode.bool member.connected }
          ]
             ++ (when member.vote is
@@ -319,7 +344,13 @@ encodeEstimated round =
         , { key = "votes"
           , value =
                 Encode.array
-                    (\v -> Encode.object [ { key = "name", value = Encode.string v.name }, { key = "card", value = Encode.string v.card } ])
+                    (\v ->
+                        Encode.object
+                            [ { key = "name", value = Encode.string v.name }
+                            , { key = "card", value = Encode.string v.card }
+                            , { key = "after", value = Encode.int v.after }
+                            ]
+                    )
                     round.votes
           }
         ]
@@ -339,6 +370,11 @@ decodeServer text =
                         "refused" ->
                             Decode.map Refused (Decode.field "code" Decode.string |> Decode.andThen refusalDecoder)
 
+                        "tossed" ->
+                            Decode.map2 (\by emoji -> Tossed { by = by, emoji = emoji })
+                                (Decode.field "by" Decode.int)
+                                (Decode.field "emoji" Decode.string)
+
                         _ ->
                             Decode.fail ("no message named " ++ kind)
                 )
@@ -347,8 +383,9 @@ decodeServer text =
         |> Result.mapError Decode.errorToString
 
 
-{-| The phase as `{"is": "explaining"}`, `{"is": "voting", "since": 12}` or
-`{"is": "revealed", "took": 95}`, in seconds on the room's clock. -}
+{-| The phase as `{"is": "explaining"}`, `{"is": "voting", "since": 12,
+"limit": 120}` or `{"is": "revealed", "took": 95}`, in seconds on the room's
+clock. -}
 encodePhase : Phase -> Value
 encodePhase phase =
     Encode.object
@@ -356,8 +393,11 @@ encodePhase phase =
             Explaining ->
                 [ { key = "is", value = Encode.string "explaining" } ]
 
-            Voting { since } ->
-                [ { key = "is", value = Encode.string "voting" }, { key = "since", value = Encode.int since } ]
+            Voting { since, limit } ->
+                [ { key = "is", value = Encode.string "voting" }
+                , { key = "since", value = Encode.int since }
+                , { key = "limit", value = Encode.int limit }
+                ]
 
             Revealed { took } ->
                 [ { key = "is", value = Encode.string "revealed" }, { key = "took", value = Encode.int took } ]
@@ -374,7 +414,9 @@ phaseDecoder =
                         Decode.succeed Explaining
 
                     "voting" ->
-                        Decode.map (\since -> Voting { since = since }) (Decode.field "since" Decode.int)
+                        Decode.map2 (\since limit -> Voting { since = since, limit = limit })
+                            (Decode.field "since" Decode.int)
+                            (Decode.field "limit" Decode.int)
 
                     "revealed" ->
                         Decode.map (\took -> Revealed { took = took }) (Decode.field "took" Decode.int)
@@ -386,9 +428,10 @@ phaseDecoder =
 
 viewDecoder : Decoder View
 viewDecoder =
-    Decode.map2 (\view now -> { view | now = now })
+    Decode.map3 (\view now limit -> { view | now = now, limit = limit })
         viewWithoutNow
         (Decode.field "now" Decode.int)
+        (Decode.field "limit" Decode.int)
 
 
 viewWithoutNow : Decoder View
@@ -402,6 +445,7 @@ viewWithoutNow =
             , now = 0
             , round = round
             , label = label
+            , limit = 0
             , members = members
             , history = history
             }
@@ -418,11 +462,12 @@ viewWithoutNow =
 
 memberDecoder : Decoder MemberView
 memberDecoder =
-    Decode.map6
-        (\id name role connected voted card ->
+    Decode.map7
+        (\id name role color connected voted card ->
             { id = id
             , name = name
             , role = role
+            , color = color
             , connected = connected
             , vote =
                 when card is
@@ -440,6 +485,7 @@ memberDecoder =
         (Decode.field "id" Decode.int)
         (Decode.field "name" Decode.string)
         (Decode.field "role" roleDecoder)
+        (Decode.field "color" Decode.string)
         (Decode.field "connected" Decode.bool)
         (Decode.field "voted" Decode.bool)
         (Decode.maybe (Decode.field "card" Decode.string))
@@ -456,9 +502,10 @@ estimatedDecoder =
         (Decode.field "took" Decode.int)
         (Decode.field "votes"
             (Decode.array
-                (Decode.map2 (\name card -> { name = name, card = card })
+                (Decode.map3 (\name card after -> { name = name, card = card, after = after })
                     (Decode.field "name" Decode.string)
                     (Decode.field "card" Decode.string)
+                    (Decode.field "after" Decode.int)
                 )
             )
         )
@@ -489,6 +536,12 @@ encodeRefusal refusal =
 
         AlreadyRevealed ->
             code "already-revealed"
+
+        TimeUp ->
+            code "time-up"
+
+        NoSuchLimit { seconds } ->
+            code "no-such-limit" ++ [ { key = "seconds", value = Encode.int seconds } ]
 
         NoSuchCard { card } ->
             code "no-such-card" ++ [ { key = "card", value = Encode.string card } ]
@@ -529,6 +582,12 @@ refusalDecoder code =
 
         "already-revealed" ->
             Decode.succeed AlreadyRevealed
+
+        "time-up" ->
+            Decode.succeed TimeUp
+
+        "no-such-limit" ->
+            Decode.map (\seconds -> NoSuchLimit { seconds = seconds }) (Decode.field "seconds" Decode.int)
 
         "no-such-card" ->
             Decode.map (\card -> NoSuchCard { card = card }) (Decode.field "card" Decode.string)

@@ -64,6 +64,7 @@ languages : Array Language
 languages =
     [ { code = "en", name = "English" }
     , { code = "es", name = "Español" }
+    , { code = "de", name = "Deutsch" }
     ]
 
 
@@ -219,6 +220,12 @@ refusal why =
 
         AlreadyRevealed ->
             say "refusal.alreadyRevealed"
+
+        TimeUp ->
+            say "refusal.timeUp"
+
+        NoSuchLimit { seconds } ->
+            sayWith "refusal.noSuchLimit" [ { placeholder = "seconds", replacement = String.fromInt seconds } ]
 
         NoSuchCard { card } ->
             sayWith "refusal.noSuchCard" [ { placeholder = "card", replacement = card } ]

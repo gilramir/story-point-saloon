@@ -111,7 +111,7 @@ suite =
         , U.test "the PM says go once, and the vote starts then" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    [ Ok (Voting { since = 10 }), Err PmOnly, Err AlreadyStarted ]
+                    [ Ok (Voting { since = 13, limit = 0 }), Err PmOnly, Err AlreadyStarted ]
                     [ phaseOf (done [ by 1 Start ] crew)
                     , phaseOf (done [ by 2 Start ] crew)
                     , phaseOf (done [ by 1 Start ] voting)
@@ -120,11 +120,63 @@ suite =
         , U.test "the PM may stop the vote before everyone has voted, and the round keeps how long it ran" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    (Ok { phase = Revealed { took = 20 }, oz = [ NotVoted, Card "5", NotVoted, NotVoted ] })
+                    (Ok { phase = Revealed { took = 17 }, oz = [ NotVoted, Card "5", NotVoted, NotVoted ] })
                     (done [ vote 2 "5", by 1 Reveal ] voting
                         |> Result.map (\room -> { phase = room.phase, oz = shown 4 room })
                     )
                 )
+        , U.test "the vote opens a countdown after go, and a vote before then is refused" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    [ Err NotStarted, Ok (Card "5") ]
+                    (Array.map
+                        (\at ->
+                            done [ by 1 Start ] crew
+                                |> Result.andThen (Room.act { by = 2, now = at } (Vote { card = "5" }))
+                                |> Result.map (\room -> shown 2 room |> Array.get 1 |> Maybe.withDefault NotVoted)
+                        )
+                        [ 12, 13 ]
+                    )
+                )
+        , U.test "a vote with a time limit refuses late votes, and expires into a count" <| \_ ->
+            let
+                limited =
+                    done [ by 1 (SetLimit { seconds = 60 }), by 1 Start ] crew
+                        |> Result.withDefault crew
+            in
+            Task.succeed
+                (Expect.equal
+                    { phase = Voting { since = 23, limit = 60 }
+                    , inTime = Ok True
+                    , late = Err TimeUp
+                    , early = Voting { since = 23, limit = 60 }
+                    , due = Revealed { took = 60 }
+                    }
+                    { phase = limited.phase
+                    , inTime = Room.act { by = 2, now = 82 } (Vote { card = "5" }) limited |> Result.map (\_ -> True)
+                    , late = Room.act { by = 2, now = 83 } (Vote { card = "5" }) limited |> Result.map (\_ -> True)
+                    , early = (Room.expire 82 limited).phase
+                    , due = (Room.expire 90 limited).phase
+                    }
+                )
+        , U.test "only the PM sets a time limit, and only one of the room's limits" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    [ Err PmOnly, Err (NoSuchLimit { seconds = 45 }), Ok 300 ]
+                    [ done [ by 2 (SetLimit { seconds = 60 }) ] crew |> Result.map .limit
+                    , done [ by 1 (SetLimit { seconds = 45 }) ] crew |> Result.map .limit
+                    , done [ by 1 (SetLimit { seconds = 300 }) ] crew |> Result.map .limit
+                    ]
+                )
+        , U.test "a hat is the colour asked for, or one of the room's by number" <| \_ ->
+            let
+                hatOf : String -> Room.Name -> Result Room.JoinRefusal (Maybe String)
+                hatOf color name =
+                    Room.join { token = "t-" ++ color, tab = color, name = name, role = Engineer, color = color, takeOver = False } crew
+                        |> Result.map (\joined -> Array.findFirst (\m -> m.id == joined.id) joined.room.members |> Maybe.map (\found -> found.value.color))
+            in
+            Task.succeed
+                (Expect.equal [ Ok (Just "gold"), Ok (Just "blue") ] [ hatOf "gold" "Eve", hatOf "plaid" "Flo" ])
         , U.test "before the reveal, a member sees their own card and only that the others voted" <| \_ ->
             Task.succeed
                 (Expect.equal
@@ -141,20 +193,20 @@ suite =
         , U.test "the votes are revealed when the last engineer votes, to everyone" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    (Ok { phase = Revealed { took = 20 }, oz = [ NotVoted, Card "5", Card "8", NotVoted ] })
+                    (Ok { phase = Revealed { took = 17 }, oz = [ NotVoted, Card "5", Card "8", NotVoted ] })
                     (done [ vote 2 "5", vote 3 "8" ] voting
                         |> Result.map (\room -> { phase = room.phase, oz = shown 4 room })
                     )
                 )
-        , U.test "one vote of two reveals nothing" <| \_ -> Task.succeed (Expect.equal (Ok (Voting { since = 0 })) (phaseOf (done [ vote 2 "5" ] voting)))
+        , U.test "one vote of two reveals nothing" <| \_ -> Task.succeed (Expect.equal (Ok (Voting { since = 3, limit = 0 })) (phaseOf (done [ vote 2 "5" ] voting)))
         , U.test "an engineer who leaves is not waited for" <| \_ ->
             Task.succeed
-                (Expect.equal (Ok (Revealed { took = 100 }))
+                (Expect.equal (Ok (Revealed { took = 97 }))
                     (done [ vote 2 "5" ] voting |> Result.map (gone 3) |> phaseOf)
                 )
         , U.test "a room with no engineers never reveals by itself" <| \_ ->
             Task.succeed
-                (Expect.equal (Voting { since = 0 })
+                (Expect.equal (Voting { since = 3, limit = 0 })
                     (voting |> gone 2 |> gone 3 |> .phase)
                 )
         , U.test "an engineer may change their vote before the reveal" <| \_ ->
@@ -210,9 +262,9 @@ suite =
                             [ { number = 1
                               , label = "PROJ-1 Login"
                               , deck = Fibonacci
-                              , votes = [ { name = "Ann", card = "5" }, { name = "Bo", card = "8" } ]
+                              , votes = [ { name = "Ann", card = "5", after = 17 }, { name = "Bo", card = "8", after = 27 } ]
                               , agreed = "8"
-                              , took = 30
+                              , took = 27
                               }
                             ]
                         , round = 2

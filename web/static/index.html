@@ -247,8 +247,136 @@
   .settings .picker > span { color: var(--fg); }
   .settings button.option { font-size: 13px; padding: 4px 10px; }
 
+  /* What the table shows besides the seats (Main.tableTop): the countdown
+     and the draw, a tumbleweed while the room waits on one engineer, the
+     reactions tossed across it, and confetti when everyone agrees. */
+  .table { position: relative; overflow: hidden; }
+  .countdown {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 30, 20, 0.55); z-index: 2;
+  }
+  .countdown .count {
+    font-family: var(--display); font-size: 92px; line-height: 1; color: var(--brass-light);
+    text-shadow: 0 4px 0 rgba(0, 0, 0, 0.6); animation: tick 1s ease-out infinite;
+  }
+  .countdown.draw .count { color: #fff4dc; font-size: 84px; text-shadow: 0 4px 0 var(--brick), 0 0 30px var(--brick-light); animation: draw 0.4s ease-out; }
+  @keyframes tick { from { transform: scale(1.35); opacity: 0.4; } 30% { transform: scale(1); opacity: 1; } }
+  @keyframes draw { from { transform: scale(0.4) rotate(-8deg); } to { transform: none; } }
+
+  .tumbleweed {
+    position: absolute; bottom: 6px; left: 0; width: 44px; height: 44px; border-radius: 50%; z-index: 1; pointer-events: none;
+    background:
+      repeating-conic-gradient(from 10deg, rgba(120, 80, 30, 0.9) 0 6deg, transparent 6deg 23deg),
+      repeating-radial-gradient(circle, transparent 0 5px, rgba(150, 100, 40, 0.8) 5px 7px);
+    animation: roll 7s linear infinite;
+  }
+  @keyframes roll {
+    from { transform: translateX(-60px) rotate(0); }
+    25% { transform: translateX(25vw) translateY(-10px) rotate(260deg); }
+    50% { transform: translateX(50vw) rotate(520deg); }
+    to { transform: translateX(110vw) rotate(1100deg); }
+  }
+
+  .drinks { display: flex; justify-content: center; margin-top: 16px; }
+  .drinks-sign {
+    margin: 0; font-family: var(--display); font-size: 24px; color: #2b1a10; padding: 4px 18px;
+    background: linear-gradient(180deg, var(--brass-light), var(--brass)); border: 2px solid var(--brass-deep); border-radius: 6px;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); animation: swing 1.2s ease-in-out 2;
+  }
+  @keyframes swing { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+  .confetti { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .confetti span {
+    position: absolute; top: -14px; width: 8px; height: 13px; border-radius: 2px; opacity: 0;
+    background: var(--brass-light); animation: fall 2.6s ease-in 1 forwards;
+  }
+  .confetti span:nth-child(3n) { background: var(--brick-light); }
+  .confetti span:nth-child(4n) { background: #fff4dc; width: 6px; }
+  .confetti span:nth-child(5n) { background: #6fd3b0; }
+  .confetti span:nth-child(1) { left: 3%; animation-delay: 0s; } .confetti span:nth-child(2) { left: 7%; animation-delay: 0.3s; }
+  .confetti span:nth-child(3) { left: 11%; animation-delay: 0.1s; } .confetti span:nth-child(4) { left: 15%; animation-delay: 0.5s; }
+  .confetti span:nth-child(5) { left: 19%; animation-delay: 0.2s; } .confetti span:nth-child(6) { left: 23%; animation-delay: 0.6s; }
+  .confetti span:nth-child(7) { left: 27%; animation-delay: 0.05s; } .confetti span:nth-child(8) { left: 31%; animation-delay: 0.4s; }
+  .confetti span:nth-child(9) { left: 35%; animation-delay: 0.25s; } .confetti span:nth-child(10) { left: 39%; animation-delay: 0.7s; }
+  .confetti span:nth-child(11) { left: 43%; animation-delay: 0.15s; } .confetti span:nth-child(12) { left: 47%; animation-delay: 0.45s; }
+  .confetti span:nth-child(13) { left: 51%; animation-delay: 0.35s; } .confetti span:nth-child(14) { left: 55%; animation-delay: 0.05s; }
+  .confetti span:nth-child(15) { left: 59%; animation-delay: 0.55s; } .confetti span:nth-child(16) { left: 63%; animation-delay: 0.2s; }
+  .confetti span:nth-child(17) { left: 67%; animation-delay: 0.65s; } .confetti span:nth-child(18) { left: 71%; animation-delay: 0.1s; }
+  .confetti span:nth-child(19) { left: 75%; animation-delay: 0.4s; } .confetti span:nth-child(20) { left: 79%; animation-delay: 0.3s; }
+  .confetti span:nth-child(21) { left: 83%; animation-delay: 0.6s; } .confetti span:nth-child(22) { left: 87%; animation-delay: 0.15s; }
+  .confetti span:nth-child(23) { left: 91%; animation-delay: 0.5s; } .confetti span:nth-child(24) { left: 95%; animation-delay: 0.25s; }
+  @keyframes fall {
+    0% { opacity: 1; transform: translateY(0) rotate(0); }
+    100% { opacity: 0.9; transform: translateY(320px) rotate(540deg); }
+  }
+
+  .flying { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+  .toss { position: absolute; bottom: 0; display: flex; flex-direction: column; align-items: center; animation: toss 2.6s ease-out forwards; }
+  .toss-emoji { font-size: 34px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.4)); }
+  .toss-by { font-size: 11px; color: #f4ecd6; background: rgba(0, 0, 0, 0.45); border-radius: 4px; padding: 0 5px; }
+  .lane-0 { left: 8%; } .lane-1 { left: 21%; } .lane-2 { left: 34%; } .lane-3 { left: 47%; }
+  .lane-4 { left: 60%; } .lane-5 { left: 73%; } .lane-6 { left: 86%; }
+  @keyframes toss {
+    0% { transform: translateY(20px) scale(0.6) rotate(-20deg); opacity: 0; }
+    15% { opacity: 1; }
+    60% { transform: translateY(-140px) scale(1.1) rotate(10deg); opacity: 1; }
+    100% { transform: translateY(-190px) scale(1) rotate(0); opacity: 0; }
+  }
+  .reactions { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+  .reactions .hint { color: var(--fg); margin: 0; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+  button.react { font-size: 22px; line-height: 1; padding: 4px 8px; background: rgba(0, 0, 0, 0.22); border-color: var(--line); box-shadow: none; }
+  button.react:hover { background: rgba(0, 0, 0, 0.35); transform: translateY(-2px); }
+
+  /* Hats, drawn: a crown on a brim, in the member's colour; and the PM's
+     sheriff's star. */
+  .hat { display: inline-block; position: relative; width: 26px; height: 15px; margin-right: 5px; vertical-align: -1px; }
+  .hat::before { content: ""; position: absolute; left: 6px; right: 6px; top: 0; height: 12px; border-radius: 5px 5px 2px 2px; background: var(--hat); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
+  .hat::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 50%; background: var(--hat); filter: brightness(0.85); }
+  .hat-red { --hat: #d6402b; } .hat-orange { --hat: #e8811f; } .hat-gold { --hat: #e2b23a; } .hat-green { --hat: #3f9b4c; }
+  .hat-teal { --hat: #22a39a; } .hat-blue { --hat: #3a72d0; } .hat-purple { --hat: #8a50c7; } .hat-pink { --hat: #e2669f; }
+  .hat-pick { background: transparent; border-color: var(--line); box-shadow: none; padding: 6px 8px 4px; }
+  .hat-pick .hat { width: 30px; height: 18px; margin: 0; }
+  .hat-pick .hat::before { left: 7px; right: 7px; height: 14px; }
+  .hat-pick .hat::after { height: 6px; }
+  .hat-pick.chosen { background: var(--paper); border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass-light); }
+  .lobby > .picker > span { color: var(--fg); font-weight: 600; }
+  .badge { color: var(--brass-light); margin-left: 4px; text-shadow: 0 0 6px rgba(246, 210, 119, 0.8), 0 1px 0 #000; }
+
+  /* The wanted poster for the one engineer the vote waits on. */
+  .wanted {
+    width: 230px; margin: 18px auto 0; padding: 12px 14px 10px; text-align: center; transform: rotate(-2deg);
+    color: #3b2414; background: radial-gradient(ellipse at center, #f6e6bf 55%, #dcc08a 100%);
+    border: 1px solid #a6824e; box-shadow: 4px 5px 0 rgba(0, 0, 0, 0.3);
+  }
+  .wanted p { margin: 2px 0; }
+  .wanted-title { font-family: var(--display); font-size: 34px; letter-spacing: 0.06em; color: #6e1a0e; }
+  .wanted-name { font-family: var(--display); font-size: 24px; overflow-wrap: anywhere; }
+  .wanted-for { font-size: 13px; }
+  .wanted-reward { font-size: 12px; font-style: italic; border-top: 1px solid #a6824e; padding-top: 4px; margin-top: 6px !important; }
+
+  /* The showdown: the two ends of a wide vote, face to face. */
+  .showdown {
+    --fg: var(--paper-ink); --muted: var(--paper-muted); --line: var(--paper-line);
+    color: var(--fg); background: var(--paper); border: 2px solid var(--brick); border-radius: 6px;
+    padding: 14px 18px; margin-top: 16px; box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.28); text-align: center;
+  }
+  .showdown h2 { color: var(--brick); font-size: 26px; margin-bottom: 8px; }
+  .showdown-ends { display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap; }
+  .showdown-end { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 200px; }
+  .showdown-end p { margin: 0; font-weight: 600; }
+  .showdown-vs { font-family: var(--display); font-size: 24px; color: var(--brick); }
+
+  .clock.late .clock-time { color: #fff4dc; background: linear-gradient(180deg, var(--brick-light), var(--brick)); border-color: #6e1a0e; animation: nudge 1s ease-in-out infinite; }
+
+  .awards { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; }
+  .awards h3 { font-family: var(--display); font-weight: 400; font-size: 18px; margin: 0 0 6px; }
+  .awards ul { margin: 0 0 8px; padding-left: 0; list-style: none; }
+  .awards li { padding: 3px 0 3px 24px; position: relative; }
+  .awards li::before { content: "★"; position: absolute; left: 2px; color: var(--brass-deep); }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
+    .tumbleweed, .confetti, .flying .toss:not(:last-child) { display: none; }
+    .toss { bottom: 40%; }
   }
   @media (max-width: 560px) {
     h1 { font-size: 22px; padding: 8px 16px 6px; }

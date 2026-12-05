@@ -9,7 +9,10 @@
     "themeLight": "Claro",
     "themeDark": "Oscuro",
     "language": "Idioma",
-    "languageAuto": "Automático"
+    "languageAuto": "Automático",
+    "sound": "Sonido",
+    "soundOn": "Activado",
+    "soundOff": "Desactivado"
   },
   "lobby": {
     "lead": "Estimen historias en equipo. Cada uno elige una carta; nadie ve las de los demás hasta que vota el último ingeniero.",
@@ -66,7 +69,8 @@
   },
   "clock": {
     "voting": "Votando",
-    "took": "La votación duró"
+    "took": "La votación duró",
+    "lastCall": "Última ronda en"
   },
   "tally": {
     "agree": "Todos están de acuerdo: {{spread}}",
@@ -82,7 +86,9 @@
     "clearVotes": "Borrar los votos",
     "go": "¡Ya!",
     "goHint": "Explica la historia y luego da la salida. Nadie puede votar hasta entonces.",
-    "stop": "Cerrar y contar los votos"
+    "stop": "Cerrar y contar los votos",
+    "limit": "Límite de tiempo",
+    "noLimit": "Ninguno"
   },
   "history": {
     "title": "Estimado hasta ahora",
@@ -127,7 +133,9 @@
     "alreadyJoined": "Ya te uniste.",
     "notUnderstood": "El servidor no entendió eso.",
     "notStarted": "La votación todavía no ha empezado.",
-    "alreadyStarted": "La votación ya empezó."
+    "alreadyStarted": "La votación ya empezó.",
+    "timeUp": "Se acabó el tiempo: la votación está cerrada.",
+    "noSuchLimit": "{{seconds}} segundos no es uno de los límites de tiempo."
   },
   "title": {
     "voting": "({{voted}}/{{engineers}} votaron) Story Point Saloon",
@@ -161,5 +169,49 @@
       "votes": "votos",
       "seconds": "segundos"
     }
+  },
+  "hat": {
+    "label": "Tu sombrero",
+    "red": "Rojo",
+    "orange": "Naranja",
+    "gold": "Dorado",
+    "green": "Verde",
+    "teal": "Turquesa",
+    "blue": "Azul",
+    "purple": "Morado",
+    "pink": "Rosa"
+  },
+  "badge": {
+    "sheriff": "Sheriff: es el PM"
+  },
+  "countdown": {
+    "draw": "¡Desenfunda!"
+  },
+  "wanted": {
+    "title": "Se busca",
+    "for": "Por retrasar la votación, {{time}} y sumando",
+    "reward": "Recompensa: la gratitud de todo el saloon"
+  },
+  "showdown": {
+    "title": "¡Duelo!",
+    "low": "Carta baja: {{names}}",
+    "high": "Carta alta: {{names}}",
+    "versus": "contra",
+    "explain": "Antes de que el equipo decida, explica primero la carta baja y luego la alta."
+  },
+  "drinks": {
+    "title": "¡La casa invita!"
+  },
+  "react": {
+    "label": "Lanza sobre la mesa"
+  },
+  "awards": {
+    "title": "Premios del saloon",
+    "fastestDraw_one": "Desenfunde más rápido: {{names}}, primero en votar {{count}} vez",
+    "fastestDraw_other": "Desenfunde más rápido: {{names}}, primero en votar {{count}} veces",
+    "inTune_one": "En sintonía con la mesa: {{names}}, con la estimación acordada {{count}} vez",
+    "inTune_other": "En sintonía con la mesa: {{names}}, con la estimación acordada {{count}} veces",
+    "showdowns_one": "Habitual de los duelos: {{names}}, en un extremo de {{count}} duelo",
+    "showdowns_other": "Habitual de los duelos: {{names}}, en un extremo de {{count}} duelos"
   }
 }

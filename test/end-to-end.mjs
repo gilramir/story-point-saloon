@@ -30,7 +30,7 @@ async function check(name, body) {
 // A page that says hello. Its tab is its token's unless it says otherwise,
 // and a join does not take over unless it says so.
 function page(hello) {
-  hello = { tab: `${hello.token}-tab`, ...(hello.type === "join" ? { takeOver: false } : {}), ...hello };
+  hello = { tab: `${hello.token}-tab`, color: "", ...(hello.type === "join" ? { takeOver: false } : {}), ...hello };
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(wsUrl);
     const p = { socket, texts: [], inbox: [], waiter: null, closed: null };
@@ -84,6 +84,9 @@ function closed(p) {
 }
 
 const send = (p, msg) => p.socket.send(JSON.stringify(msg));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// The vote opens three seconds after go (Room.countdown).
+const countdown = () => sleep(3100);
 const state = (test) => (m) => m.type === "state" && test(m.room);
 const named = (room, name) => room.members.find((m) => m.name === name);
 
@@ -92,7 +95,7 @@ await check("the server serves the page, its program and its translations", asyn
   assert.match(html, /<script src="main.js"><\/script>/);
   const js = await fetch(base + "/main.js");
   assert.equal(js.status, 200);
-  for (const code of ["en", "es"]) {
+  for (const code of ["en", "es", "de"]) {
     const words = await (await fetch(`${base}/locales/${code}.json`)).json();
     assert.equal(typeof words.lobby.join, "string");
   }
@@ -107,7 +110,7 @@ await check("a new room has a six-character code and its maker as PM", async () 
   assert.deepEqual(made.room.members.map((m) => [m.name, m.role]), [["Pat", "pm"]]);
 });
 
-const ann = await page({ type: "join", code: code.toLowerCase(), token: "e2e-ann", name: "Ann", role: "engineer" });
+const ann = await page({ type: "join", code: code.toLowerCase(), token: "e2e-ann", name: "Ann", role: "engineer", color: "teal" });
 const annIn = await next(ann, state((r) => true), "Ann's room");
 const bo = await page({ type: "join", code, token: "e2e-bo", name: "Bo", role: "engineer" });
 await next(bo, state((r) => true), "Bo's room");
@@ -117,6 +120,28 @@ const four = await next(pm, state((r) => r.members.length === 4), "four in the r
 await check("joining by code ignores its case, and everyone sees everyone", async () => {
   assert.equal(annIn.room.code, code);
   assert.deepEqual(four.room.members.map((m) => [m.name, m.role]), [["Pat", "pm"], ["Ann", "engineer"], ["Bo", "engineer"], ["Oz", "observer"]]);
+});
+
+await check("each member has a hat: the colour asked for, or one by number", async () => {
+  const hats = four.room.members.map((m) => m.color);
+  assert.equal(hats[1], "teal");
+  for (const hat of hats) assert.ok(["red", "orange", "gold", "green", "teal", "blue", "purple", "pink"].includes(hat), hat);
+});
+
+await check("a reaction tossed is sent to everyone, once a second, and only the room's own", async () => {
+  send(bo, { type: "toss", emoji: "🌵" });
+  for (const p of [pm, ann, bo, oz]) {
+    const seen = await next(p, (m) => m.type === "tossed", "the cactus");
+    assert.deepEqual(seen, { type: "tossed", by: named(four.room, "Bo").id, emoji: "🌵" });
+  }
+  // a burst: at most one gets through, if the burst crossed into the next
+  // second, and a reaction the room does not have never does
+  for (let i = 0; i < 5; i++) send(bo, { type: "toss", emoji: "🐎" });
+  await sleep(1100);
+  send(bo, { type: "toss", emoji: "💣" });
+  await sleep(300);
+  const through = pm.inbox.filter((m) => m.type === "tossed");
+  assert.ok(through.length <= 1 && through.every((m) => m.emoji === "🐎"), JSON.stringify(through));
 });
 
 await check("nobody votes until the PM says go, and then the clock runs", async () => {
@@ -129,8 +154,14 @@ await check("nobody votes until the PM says go, and then the clock runs", async 
   send(pm, { type: "start" });
   for (const p of [pm, ann, bo, oz]) {
     const seen = await next(p, state((r) => r.phase.is === "voting"), "the vote starting");
-    assert.ok(seen.room.now - seen.room.phase.since >= 0 && seen.room.now - seen.room.phase.since <= 1);
+    const wait = seen.room.phase.since - seen.room.now;
+    assert.ok(wait >= 2 && wait <= 3, `the vote opens in ${wait} seconds`);
+    assert.equal(seen.room.phase.limit, 0);
   }
+  // during the countdown, a vote is still too early
+  send(ann, { type: "vote", card: "5" });
+  assert.equal((await next(ann, (m) => m.type === "refused", "a vote in the countdown")).code, "not-started");
+  await countdown();
 });
 
 await check("a hidden vote reaches only its voter", async () => {
@@ -166,14 +197,22 @@ await check("the PM records the estimate and the next story starts", async () =>
   assert.deepEqual(seen.room.phase, { is: "explaining" });
   const took = seen.room.history[0]?.took;
   assert.ok(Number.isInteger(took) && took >= 0 && took < 60, `the vote took ${took} seconds`);
+  const after = seen.room.history[0]?.votes.map((v) => v.after);
+  assert.ok(after.every((a) => Number.isInteger(a) && a >= 0 && a <= took), `votes cast after ${after}`);
   assert.deepEqual(seen.room.history, [
-    { number: 1, label: "", deck: "fibonacci", agreed: "13", took, votes: [{ name: "Ann", card: "21" }, { name: "Bo", card: "8" }] },
+    { number: 1, label: "", deck: "fibonacci", agreed: "13", took, votes: [{ name: "Ann", card: "21", after: after[0] }, { name: "Bo", card: "8", after: after[1] }] },
   ]);
 });
 
 await check("the PM may stop the vote before everyone has voted", async () => {
+  send(pm, { type: "limit", seconds: 45 });
+  assert.equal((await next(pm, (m) => m.type === "refused", "a limit not offered")).code, "no-such-limit");
+  send(pm, { type: "limit", seconds: 120 });
+  await next(pm, state((r) => r.limit === 120), "a two-minute limit");
   send(pm, { type: "start" });
-  await next(bo, state((r) => r.phase.is === "voting"), "round 2's vote");
+  const opened = await next(bo, state((r) => r.phase.is === "voting"), "round 2's vote");
+  assert.equal(opened.room.phase.limit, 120);
+  await countdown();
   send(bo, { type: "vote", card: "3" });
   await next(pm, state((r) => named(r, "Bo").voted), "Bo voted");
   send(pm, { type: "reveal" });

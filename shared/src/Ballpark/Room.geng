@@ -13,11 +13,16 @@ module Ballpark.Room exposing
     , Shown(..)
     , View
     , act
+    , colors
     , connectedCount
+    , countdown
+    , expire
     , join
     , leave
+    , limits
     , new
     , progress
+    , reactions
     , remaining
     , roleFromName
     , roleName
@@ -53,6 +58,12 @@ person, with their role and their vote: a PM who opens the room's link again
 is the PM. The token is never shown to anyone else; the others know them by a
 number.
 
+**The vote opens a [`countdown`](#countdown) after the PM says go**, so
+that every page can count "3, 2, 1, draw!" and nobody gets a head start, and
+**it can have a time limit**, one of [`limits`](#limits), which the PM sets
+before the vote: when it runs out the votes are counted as they are
+([`expire`](#expire)). Each vote keeps the second it was cast.
+
 **A person is in the room once.** Each page also names its tab. A person who
 joins from another tab while still connected from the first is refused
 ([`OpenElsewhere`](#JoinRefusal)) unless they ask to take the room over, and
@@ -62,7 +73,8 @@ case aside, and stay taken while their member is away, since the summary
 tells the votes apart by name.
 
 @docs Room, new, Role, roleName, roleFromName, Name, Member, Phase, Estimated
-@docs join, JoinRefusal, leave, Action, act, Refusal, connectedCount
+@docs join, JoinRefusal, colors, leave, Action, act, Refusal, connectedCount
+@docs countdown, limits, expire, reactions
 @docs View, MemberView, Shown, viewFor, Progress, progress, remaining
 
 -}
@@ -110,16 +122,42 @@ roleFromName wire =
 
 
 {-| Someone who has joined. `id` is what the others know them by, `token`
-what their browser proves it is them with, and `tab` the page they are
-connected from. -}
+what their browser proves it is them with, `tab` the page they are connected
+from, and `color` the colour of their hat, one of [`colors`](#colors). -}
 type alias Member =
     { id : Int
     , token : String
     , tab : String
     , name : Name
     , role : Role
+    , color : String
     , connected : Bool
     }
+
+
+{-| The colours a hat comes in. Someone who asks for another gets one by
+their number. -}
+colors : Array String
+colors =
+    [ "red", "orange", "gold", "green", "teal", "blue", "purple", "pink" ]
+
+
+{-| How many seconds after the PM says go the vote opens. -}
+countdown : Int
+countdown =
+    3
+
+
+{-| The time limits the PM may give a vote, in seconds; 0 is none. -}
+limits : Array Int
+limits =
+    [ 0, 60, 120, 180, 300 ]
+
+
+{-| What a member may toss across the table. -}
+reactions : Array String
+reactions =
+    [ "🤠", "🌵", "🔥", "🐎" ]
 
 
 {-| A person's name: 1 to 40 characters. A `String` becomes a `Name` only
@@ -130,23 +168,24 @@ type alias Name =
     (name : String where 1 <= String.count name && String.count name <= 40)
 
 
-{-| Where the round is: the PM explaining the story, the vote running since
-a second on the room's clock, or the votes revealed, with how many seconds
-the voting took. -}
+{-| Where the round is: the PM explaining the story, the vote open from a
+second on the room's clock (`since`, a [`countdown`](#countdown) after the
+PM said go), with a time limit in seconds or 0 for none, or the votes
+revealed, with how many seconds the voting took. -}
 type Phase
     = Explaining
-    | Voting { since : Int }
+    | Voting { since : Int, limit : Int }
     | Revealed { took : Int }
 
 
 {-| A round the PM recorded: its label, the deck it was voted with, each
-engineer's card by name, the estimate the team agreed on, and how many
-seconds the voting took. -}
+engineer's card by name with how many seconds into the vote they cast it,
+the estimate the team agreed on, and how many seconds the voting took. -}
 type alias Estimated =
     { number : Int
     , label : String
     , deck : Deck
-    , votes : Array { name : String, card : String }
+    , votes : Array { name : String, card : String, after : Int }
     , agreed : String
     , took : Int
     }
@@ -160,7 +199,8 @@ type alias Room =
     , phase : Phase
     , round : Int
     , label : String
-    , votes : Dict Int String
+    , limit : Int
+    , votes : Dict Int { card : String, after : Int }
     , members : Array Member
     , nextId : Int
     , history : Array Estimated
@@ -177,6 +217,7 @@ new made =
     , phase = Explaining
     , round = 1
     , label = ""
+    , limit = 0
     , votes = Dict.empty
     , members = []
     , nextId = 1
@@ -191,7 +232,7 @@ PM, and anyone else asking to be is an engineer. The answer is their id.
 
 The room refuses a name another member has, and a member still connected
 from another tab, unless `takeOver` is set. -}
-join : { token : String, tab : String, name : Name, role : Role, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
+join : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
 join who room =
     let
         found =
@@ -215,7 +256,7 @@ join who room =
                             { room
                                 | members =
                                     Array.set me.index
-                                        { me.value | name = who.name, tab = who.tab, connected = True }
+                                        { me.value | name = who.name, tab = who.tab, color = hat me.value.id who.color, connected = True }
                                         room.members
                             }
                         , id = me.value.id
@@ -242,6 +283,7 @@ join who room =
                         , tab = who.tab
                         , name = who.name
                         , role = role
+                        , color = hat room.nextId who.color
                         , connected = True
                         }
                 in
@@ -253,6 +295,17 @@ join who room =
                         }
                     , id = member.id
                     }
+
+
+{-| The colour asked for, if it is one of [`colors`](#colors), or else one
+by the member's number. -}
+hat : Int -> String -> String
+hat id asked =
+    if Array.member asked colors then
+        asked
+
+    else
+        Array.get (modBy (Array.length colors) id) colors |> Maybe.withDefault "gold"
 
 
 {-| Why the room would not let someone in: another member has the name, or
@@ -300,6 +353,7 @@ type Action
     | Accept { estimate : String }
     | SetLabel { label : String }
     | SwitchDeck { deck : Deck }
+    | SetLimit { seconds : Int }
 
 
 {-| Why the room refused an action. It is a code, not a sentence, so each
@@ -313,6 +367,8 @@ type Refusal
     | NotStarted
     | AlreadyStarted
     | AlreadyRevealed
+    | TimeUp
+    | NoSuchLimit { seconds : Int }
     | NoSuchCard { card : String }
     | RevealFirst
     | NoSuchEstimate { estimate : String }
@@ -352,8 +408,15 @@ act { by, now } action room =
                         Explaining ->
                             Err NotStarted
 
-                        Voting _ ->
-                            change {}
+                        Voting open ->
+                            if now < open.since then
+                                Err NotStarted
+
+                            else if open.limit > 0 && now >= open.since + open.limit then
+                                Err TimeUp
+
+                            else
+                                change open
 
                         Revealed _ ->
                             Err AlreadyRevealed
@@ -364,7 +427,7 @@ act { by, now } action room =
                         (\_ ->
                             when room.phase is
                                 Explaining ->
-                                    Ok { room | phase = Voting { since = now } }
+                                    Ok { room | phase = Voting { since = now + countdown, limit = room.limit } }
 
                                 Voting _ ->
                                     Err AlreadyStarted
@@ -379,12 +442,12 @@ act { by, now } action room =
 
                     else
                         voting
-                            (\_ ->
+                            (\open ->
                                 if not (Deck.isCard room.deck card) then
                                     Err (NoSuchCard { card = card })
 
                                 else
-                                    Ok (settle now { room | votes = Dict.set by card room.votes })
+                                    Ok (settle now { room | votes = Dict.set by { card = card, after = now - open.since } room.votes })
                             )
 
                 Withdraw ->
@@ -424,14 +487,24 @@ act { by, now } action room =
                                 Err DeckLocked
                         )
 
+                SetLimit { seconds } ->
+                    pmOnly
+                        (\_ ->
+                            if not (Array.member seconds limits) then
+                                Err (NoSuchLimit { seconds = seconds })
+
+                            else
+                                Ok { room | limit = seconds }
+                        )
+
 
 {-| The round's votes, by name, in the order the engineers joined. -}
-namedVotes : Room -> Array { name : String, card : String }
+namedVotes : Room -> Array { name : String, card : String, after : Int }
 namedVotes room =
     Array.mapAndKeepJust
         (\m ->
             Dict.get m.id room.votes
-                |> Maybe.map (\card -> { name = m.name, card = card })
+                |> Maybe.map (\vote -> { name = m.name, card = vote.card, after = vote.after })
         )
         room.members
 
@@ -471,12 +544,43 @@ nextRound room =
     }
 
 
-{-| Count the votes, at `now`: the voting took from its start until then. -}
+{-| Count the votes, at `now`: the voting took from its opening until then,
+and no longer than its limit. -}
 reveal : Int -> Room -> Room
 reveal now room =
     when room.phase is
-        Voting { since } ->
-            { room | phase = Revealed { took = max 0 (now - since) } }
+        Voting { since, limit } ->
+            let
+                ran =
+                    max 0 (now - since)
+            in
+            { room
+                | phase =
+                    Revealed
+                        { took =
+                            if limit > 0 then
+                                min limit ran
+
+                            else
+                                ran
+                        }
+            }
+
+        _ ->
+            room
+
+
+{-| The room at `now`: a vote whose time limit has run out is counted as it
+stands. Whoever runs the room calls this when the limit is due. -}
+expire : Int -> Room -> Room
+expire now room =
+    when room.phase is
+        Voting { since, limit } ->
+            if limit > 0 && now >= since + limit then
+                reveal now room
+
+            else
+                room
 
         _ ->
             room
@@ -509,6 +613,7 @@ type alias MemberView =
     { id : Int
     , name : String
     , role : Role
+    , color : String
     , connected : Bool
     , vote : Shown
     }
@@ -523,6 +628,7 @@ type alias View =
     , now : Int
     , round : Int
     , label : String
+    , limit : Int
     , members : Array MemberView
     , history : Array Estimated
     }
@@ -549,21 +655,23 @@ viewFor { you, now } room =
     , now = now
     , round = room.round
     , label = room.label
+    , limit = room.limit
     , members =
         Array.map
             (\m ->
                 { id = m.id
                 , name = m.name
                 , role = m.role
+                , color = m.color
                 , connected = m.connected
                 , vote =
                     when Dict.get m.id room.votes is
                         Nothing ->
                             NotVoted
 
-                        Just card ->
+                        Just vote ->
                             if revealed || m.id == you then
-                                Card card
+                                Card vote.card
 
                             else
                                 Voted

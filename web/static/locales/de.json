@@ -1,0 +1,217 @@
+{
+  "app": {
+    "name": "Story Point Saloon",
+    "footer": "Geschrieben in Geng: ein Regelwerk, kompiliert für die BEAM und für den Browser."
+  },
+  "settings": {
+    "theme": "Design",
+    "themeAuto": "Automatisch",
+    "themeLight": "Hell",
+    "themeDark": "Dunkel",
+    "language": "Sprache",
+    "languageAuto": "Automatisch",
+    "sound": "Ton",
+    "soundOn": "An",
+    "soundOff": "Aus"
+  },
+  "lobby": {
+    "lead": "Schätzt Stories gemeinsam. Alle wählen eine Karte; niemand sieht die der anderen, bis die letzte Entwicklerin oder der letzte Entwickler abgestimmt hat.",
+    "yourName": "Dein Name",
+    "namePlaceholder": "z. B. Anna",
+    "joinTitle": "Einem Raum beitreten",
+    "roomCode": "Raumcode",
+    "as": "Als",
+    "join": "Beitreten",
+    "startTitle": "Einen Raum eröffnen",
+    "startHint": "Du bist sein PM: Du legst die Stories fest, deckst die Karten auf und hältst die Schätzungen fest.",
+    "deck": "Kartenspiel",
+    "start": "Eröffnen"
+  },
+  "role": {
+    "pm": "PM",
+    "engineer": "Entwickler:in",
+    "engineerAway": "Entwickler:in, abwesend",
+    "observer": "Beobachter:in"
+  },
+  "deck": {
+    "fibonacci": "Fibonacci",
+    "tshirt": "T-Shirt-Größen",
+    "powers": "Zweierpotenzen"
+  },
+  "room": {
+    "room": "Raum",
+    "copyInvite": "Einladungslink kopieren",
+    "story": "Story {{number}}",
+    "storyPlaceholder": "PROJ-142 Anmeldeseite (optional)",
+    "untitled": "Story ohne Titel",
+    "connecting": "Verbinde…",
+    "joining": "Trete bei…",
+    "reconnect": "Neu verbinden",
+    "useHere": "Hier verwenden"
+  },
+  "progress": {
+    "noEngineers": "Warte auf Entwickler:innen. Teile den Einladungslink.",
+    "voted": "{{voted}} von {{engineers}} haben abgestimmt",
+    "waitingFor": ". Es fehlt noch: {{names}}."
+  },
+  "list": {
+    "and": "{{list}} und {{last}}",
+    "others_one": "{{list}} und {{count}} weitere Person",
+    "others_other": "{{list}} und {{count}} weitere"
+  },
+  "turn": {
+    "first": "Wähle eine Karte. Niemand sieht sie, bis alle abgestimmt haben.",
+    "soon": "{{voted}} von {{engineers}} haben abgestimmt. Du bist dran.",
+    "last": "Alle anderen haben abgestimmt. Sie warten auf dich."
+  },
+  "explain": {
+    "wait": "Der PM erklärt die Story. Die Abstimmung beginnt, sobald es losgeht."
+  },
+  "clock": {
+    "voting": "Abstimmung läuft",
+    "took": "Die Abstimmung dauerte",
+    "lastCall": "Letzte Runde in"
+  },
+  "tally": {
+    "agree": "Alle sind sich einig: {{spread}}",
+    "spread": "Spanne: {{spread}}",
+    "agreeVoters": "Alle, die abgestimmt haben, sind sich einig: {{spread}}",
+    "notVoted_one": "{{names}} hat nicht abgestimmt.",
+    "notVoted_other": "{{names}} haben nicht abgestimmt."
+  },
+  "pm": {
+    "recordTitle": "Schätzung festhalten",
+    "record": "{{estimate}} festhalten und zur nächsten Story",
+    "voteAgain": "Noch einmal abstimmen",
+    "clearVotes": "Stimmen löschen",
+    "go": "Los!",
+    "goHint": "Erkläre die Story und gib dann das Startsignal. Vorher kann niemand abstimmen.",
+    "stop": "Abstimmung beenden und auszählen",
+    "limit": "Zeitlimit",
+    "noLimit": "Keins"
+  },
+  "history": {
+    "title": "Bisher geschätzt",
+    "empty": "Noch nichts. Der PM hält nach dem Aufdecken die Schätzung jeder Story fest.",
+    "number": "#",
+    "story": "Story",
+    "estimate": "Schätzung",
+    "votes": "Stimmen",
+    "time": "Zeit",
+    "includeVotes": "Die Stimme jeder Person aufnehmen",
+    "copy": "Zusammenfassung kopieren",
+    "download": "CSV herunterladen",
+    "keep": "Der Raum hebt sie nur auf, solange er offen ist, und schließt 30 Minuten, nachdem alle gegangen sind. Kopiere oder lade sie herunter, bevor du gehst."
+  },
+  "note": {
+    "copiedSummary": "Zusammenfassung kopiert. Füge sie in dein Ticket, Wiki oder deinen Chat ein.",
+    "copiedInvite": "Einladungslink kopiert.",
+    "copyFailed": "Der Browser wollte nicht kopieren. Markiere den Text und kopiere ihn selbst.",
+    "notUnderstood": "Der Server hat etwas geschickt, das diese Seite nicht versteht."
+  },
+  "error": {
+    "enterCode": "Gib den Code des Raums ein.",
+    "noName": "Gib deinen Namen ein.",
+    "nameTooLong": "Ein Name hat höchstens 40 Zeichen.",
+    "noRoom": "Es gibt keinen Raum {{code}}. Ein Raum schließt 30 Minuten, nachdem alle gegangen sind.",
+    "notUnderstood": "Der Server hat diese Seite nicht verstanden. Lade sie neu und versuche es noch einmal.",
+    "connectionClosed": "Die Verbindung zum Server wurde geschlossen.",
+    "joinedElsewhere": "Du hast diesen Raum in einem anderen Tab oder Fenster geöffnet, deshalb hat dieser ihn verlassen.",
+    "nameTaken": "Jemand in diesem Raum heißt schon {{name}}. Wähle einen anderen Namen.",
+    "openElsewhere": "Du bist schon in einem anderen Tab oder Fenster dieses Browsers in diesem Raum.",
+    "loading": "Diese Seite konnte ihre Texte nicht laden."
+  },
+  "refusal": {
+    "notInRoom": "Du bist nicht in diesem Raum.",
+    "pmOnly": "Das kann nur der PM.",
+    "engineersOnly": "Nur Entwickler:innen stimmen ab.",
+    "alreadyRevealed": "Die Karten sind schon aufgedeckt.",
+    "noSuchCard": "In diesem Kartenspiel gibt es keine Karte {{card}}.",
+    "revealFirst": "Decke zuerst die Karten auf.",
+    "noSuchEstimate": "In diesem Kartenspiel gibt es keine Schätzung {{estimate}}.",
+    "deckLocked": "Wechsle das Kartenspiel, bevor jemand abstimmt.",
+    "alreadyJoined": "Du bist schon beigetreten.",
+    "notUnderstood": "Der Server hat das nicht verstanden.",
+    "notStarted": "Die Abstimmung hat noch nicht begonnen.",
+    "alreadyStarted": "Die Abstimmung läuft schon.",
+    "timeUp": "Die Zeit ist um: Die Abstimmung ist geschlossen.",
+    "noSuchLimit": "{{seconds}} Sekunden sind keins der Zeitlimits."
+  },
+  "title": {
+    "voting": "({{voted}}/{{engineers}} abgestimmt) Story Point Saloon",
+    "revealed": "Aufgedeckt · Story Point Saloon"
+  },
+  "summary": {
+    "title": "Story Point Saloon: Raum {{code}}",
+    "story": "Story",
+    "estimate": "Schätzung",
+    "votes": "Stimmen",
+    "time": "Zeit",
+    "round": "Story {{number}}",
+    "noStories": "Noch keine Stories geschätzt.",
+    "voteCount_one": "{{count}} Stimme",
+    "voteCount_other": "{{count}} Stimmen",
+    "total": "Gesamt: {{points}} in {{stories}}.",
+    "votingTime": "Zeit für Abstimmungen: {{time}}.",
+    "points_one": "{{count}} Punkt",
+    "points_other": "{{count}} Punkte",
+    "stories_one": "{{count}} Story",
+    "stories_other": "{{count}} Stories",
+    "range": "{{low}} bis {{high}}",
+    "noEstimates": "keine Schätzungen",
+    "columns": {
+      "round": "runde",
+      "story": "story",
+      "deck": "kartenspiel",
+      "estimate": "schätzung",
+      "lowest": "niedrigste",
+      "highest": "höchste",
+      "votes": "stimmen",
+      "seconds": "sekunden"
+    }
+  },
+  "hat": {
+    "label": "Dein Hut",
+    "red": "Rot",
+    "orange": "Orange",
+    "gold": "Gold",
+    "green": "Grün",
+    "teal": "Petrol",
+    "blue": "Blau",
+    "purple": "Lila",
+    "pink": "Rosa"
+  },
+  "badge": {
+    "sheriff": "Sheriff: das ist der PM"
+  },
+  "countdown": {
+    "draw": "Zieht!"
+  },
+  "wanted": {
+    "title": "Gesucht",
+    "for": "Wegen Aufhaltens der Abstimmung, seit {{time}}",
+    "reward": "Belohnung: die Dankbarkeit des ganzen Saloons"
+  },
+  "showdown": {
+    "title": "Showdown!",
+    "low": "Niedrigste Karte: {{names}}",
+    "high": "Höchste Karte: {{names}}",
+    "versus": "gegen",
+    "explain": "Bevor sich das Team einigt, erklärt zuerst die niedrigste Karte, dann die höchste."
+  },
+  "drinks": {
+    "title": "Die Runde geht aufs Haus!"
+  },
+  "react": {
+    "label": "Über den Tisch werfen"
+  },
+  "awards": {
+    "title": "Saloon-Auszeichnungen",
+    "fastestDraw_one": "Schnellster Colt: {{names}}, {{count}}-mal zuerst abgestimmt",
+    "fastestDraw_other": "Schnellster Colt: {{names}}, {{count}}-mal zuerst abgestimmt",
+    "inTune_one": "Im Einklang mit dem Tisch: {{names}}, {{count}}-mal auf der vereinbarten Schätzung",
+    "inTune_other": "Im Einklang mit dem Tisch: {{names}}, {{count}}-mal auf der vereinbarten Schätzung",
+    "showdowns_one": "Stammgast beim Showdown: {{names}}, an einem Ende von {{count}} Showdown",
+    "showdowns_other": "Stammgast beim Showdown: {{names}}, an einem Ende von {{count}} Showdowns"
+  }
+}

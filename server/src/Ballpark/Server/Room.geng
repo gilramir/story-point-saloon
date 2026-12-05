@@ -54,11 +54,12 @@ type alias State =
     , sockets : Dict Int { pid : Pid, connection : Int }
     , connections : Int
     , emptied : Int
+    , tossed : Dict Int Int
     }
 
 
 type Request
-    = Join { pid : Pid, token : String, tab : String, name : String, role : String, takeOver : Bool }
+    = Join { pid : Pid, token : String, tab : String, name : String, color : String, role : String, takeOver : Bool }
 
 
 type Submitted
@@ -68,6 +69,7 @@ type Submitted
 type Info
     = Gone { id : Int, connection : Int }
     | Idle { emptied : Int }
+    | Due { round : Int }
 
 
 {-| The room with this code, made by the PM with this token. -}
@@ -84,6 +86,7 @@ spec made =
                             , sockets = Dict.empty
                             , connections = 0
                             , emptied = 0
+                            , tossed = Dict.empty
                             }
                         )
                 )
@@ -96,9 +99,9 @@ spec made =
 {-| Join the room from the WebSocket handled by `pid`. The answer is the
 member's id, which the handler passes with each message after, or why the
 room refused. -}
-join : Pid -> { pid : Pid, token : String, tab : String, name : String, role : Room.Role, takeOver : Bool } -> Task CallError (Result String Int)
+join : Pid -> { pid : Pid, token : String, tab : String, name : String, color : String, role : Room.Role, takeOver : Bool } -> Task CallError (Result String Int)
 join room who =
-    Client.call room (Join { pid = who.pid, token = who.token, tab = who.tab, name = who.name, role = Room.roleName who.role, takeOver = who.takeOver })
+    Client.call room (Join { pid = who.pid, token = who.token, tab = who.tab, name = who.name, color = who.color, role = Room.roleName who.role, takeOver = who.takeOver })
 
 
 {-| A message from the page of member `id`, for the room to apply. -}
@@ -125,7 +128,7 @@ handleCall request =
         )
 
 
-joinAs : { pid : Pid, token : String, tab : String, name : String, role : String, takeOver : Bool } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
+joinAs : { pid : Pid, token : String, tab : String, name : String, color : String, role : String, takeOver : Bool } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
 joinAs who name state =
     when
         Room.join
@@ -133,6 +136,7 @@ joinAs who name state =
             , tab = who.tab
             , name = name
             , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
+            , color = who.color
             , takeOver = who.takeOver
             }
             state.room
@@ -200,17 +204,69 @@ apply now id text state =
                 Err _ ->
                     Err Room.NotUnderstood
     in
-    when result is
-        Ok room ->
-            let
-                next =
-                    { state | room = room }
-            in
-            broadcast next |> Task.map (\_ -> next)
+    when Protocol.decodeClient text is
+        Ok (Toss { emoji }) ->
+            toss now id emoji state
 
-        Err refusal ->
-            tell id (Refused refusal) state
-                |> Task.map (\_ -> state)
+        _ ->
+            when result is
+                Ok room ->
+                    let
+                        next =
+                            { state | room = room }
+                    in
+                    broadcast next
+                        |> Task.andThen (\_ -> setDeadline now state.room next)
+                        |> Task.map (\_ -> next)
+
+                Err refusal ->
+                    tell id (Refused refusal) state
+                        |> Task.map (\_ -> state)
+
+
+{-| A member tosses a reaction across the table: everyone is sent it, if it
+is one of the room's and the member has not tossed one this second, so that
+nobody can flood the table. The room does not keep it. -}
+toss : Int -> Int -> String -> State -> Task Never State
+toss now id emoji state =
+    let
+        inRoom =
+            Dict.member id state.sockets
+
+        fresh =
+            Dict.get id state.tossed |> Maybe.map (\last -> now > last) |> Maybe.withDefault True
+    in
+    if inRoom && fresh && Array.member emoji Room.reactions then
+        let
+            next =
+                { state | tossed = Dict.set id now state.tossed }
+        in
+        Dict.foldl
+            (\_ socket before -> before |> Task.andThen (\_ -> Process.send socket.pid (Protocol.encodeServer (Tossed { by = id, emoji = emoji }))))
+            (Task.succeed {})
+            state.sockets
+            |> Task.map (\_ -> next)
+
+    else
+        Task.succeed state
+
+
+{-| When a vote with a time limit has just started, ask to be told when it
+is due, a little after, so that the room's clock has passed it. -}
+setDeadline : Int -> Room -> State -> Task Never {}
+setDeadline now before state =
+    when state.room.phase is
+        Room.Voting { since, limit } ->
+            if before.phase == Room.Explaining && limit > 0 then
+                Process.self
+                    |> Task.andThen (\me -> Process.sendAfter ((since + limit - now) * 1000 + 500) me (Due { round = state.room.round }))
+                    |> Task.map (\_ -> {})
+
+            else
+                Task.succeed {}
+
+        _ ->
+            Task.succeed {}
 
 
 handleInfo : Info -> Server.Cast State
@@ -244,6 +300,25 @@ handleInfo info =
 
                         Nothing ->
                             Task.succeed (Server.Continue state)
+
+                Due { round } ->
+                    if round /= state.room.round then
+                        Task.succeed (Server.Continue state)
+
+                    else
+                        clock state
+                            |> Task.andThen
+                                (\now ->
+                                    let
+                                        next =
+                                            { state | room = Room.expire now state.room }
+                                    in
+                                    if next.room.phase == state.room.phase then
+                                        Task.succeed (Server.Continue state)
+
+                                    else
+                                        broadcast next |> Task.map (\_ -> Server.Continue next)
+                                )
 
                 Idle { emptied } ->
                     if emptied == state.emptied && Dict.isEmpty state.sockets then

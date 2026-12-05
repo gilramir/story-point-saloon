@@ -158,3 +158,85 @@ function download(name, mime, text, succeed, fail) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   succeed({});
 }
+
+// The hat colour chosen in this browser, or "" for one by number.
+function savedHat(succeed, fail) {
+  var color = "";
+  try { color = localStorage.getItem("story-point-saloon-hat") || ""; } catch (e) {}
+  succeed(color);
+}
+
+function saveHat(color, succeed, fail) {
+  try { localStorage.setItem("story-point-saloon-hat", color); } catch (e) {}
+  succeed({});
+}
+
+// Whether the page makes sounds: off until the reader turns it on.
+function savedSound(succeed, fail) {
+  var on = false;
+  try { on = localStorage.getItem("story-point-saloon-sound") === "on"; } catch (e) {}
+  succeed(on);
+}
+
+function saveSound(on, succeed, fail) {
+  try { localStorage.setItem("story-point-saloon-sound", on ? "on" : "off"); } catch (e) {}
+  succeed({});
+}
+
+// The saloon's sounds, made with the Web Audio API rather than loaded:
+// a card dealt, spurs when the PM says go, the draw, a piano chord when the
+// cards turn over, a cheer when everyone agrees, and a bell for the last one.
+var audio = null;
+
+function play(name, succeed, fail) {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    (sounds[name] || function () {})(audio, audio.currentTime + 0.02);
+  } catch (e) {}
+  succeed({});
+}
+
+function tone(ctx, at, freq, length, type, volume) {
+  var osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = type || "sine";
+  osc.frequency.setValueAtTime(freq, at);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume || 0.2, at + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + length + 0.05);
+}
+
+function noise(ctx, at, length, filterFreq, volume) {
+  var frames = Math.floor(ctx.sampleRate * length);
+  var buffer = ctx.createBuffer(1, frames, ctx.sampleRate), data = buffer.getChannelData(0);
+  for (var i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / frames, 3);
+  var src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+  src.buffer = buffer;
+  filter.type = "bandpass";
+  filter.frequency.value = filterFreq;
+  gain.gain.value = volume;
+  src.connect(filter).connect(gain).connect(ctx.destination);
+  src.start(at);
+}
+
+var sounds = {
+  deal: function (ctx, at) { noise(ctx, at, 0.09, 2500, 0.6); },
+  spurs: function (ctx, at) {
+    [0, 0.12, 0.42, 0.54].forEach(function (d) {
+      tone(ctx, at + d, 2800, 0.25, "triangle", 0.06);
+      tone(ctx, at + d, 4200, 0.18, "sine", 0.04);
+    });
+  },
+  draw: function (ctx, at) { noise(ctx, at, 0.35, 900, 1.2); tone(ctx, at, 110, 0.3, "triangle", 0.25); },
+  reveal: function (ctx, at) {
+    [261.6, 329.6, 392.0, 523.3].forEach(function (f, i) { tone(ctx, at + i * 0.05, f, 1.2, "triangle", 0.12); });
+  },
+  cheers: function (ctx, at) {
+    [392.0, 523.3, 659.3, 784.0].forEach(function (f, i) { tone(ctx, at + i * 0.11, f, 0.5, "square", 0.05); });
+    noise(ctx, at + 0.45, 0.8, 1800, 0.25);
+  },
+  bell: function (ctx, at) { tone(ctx, at, 1320, 1.4, "sine", 0.2); tone(ctx, at, 2640, 0.8, "sine", 0.06); }
+};

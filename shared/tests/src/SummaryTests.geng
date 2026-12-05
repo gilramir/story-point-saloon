@@ -14,21 +14,21 @@ rounds =
     [ { number = 1
       , label = "PROJ-1 Login | SSO"
       , deck = Fibonacci
-      , votes = [ { name = "Ann", card = "5" }, { name = "Bo", card = "8" }, { name = "Cy", card = "?" } ]
+      , votes = [ { name = "Ann", card = "5", after = 9 }, { name = "Bo", card = "8", after = 4 }, { name = "Cy", card = "?", after = 30 } ]
       , agreed = "8"
       , took = 95
       }
     , { number = 2
       , label = ""
       , deck = Fibonacci
-      , votes = [ { name = "Ann", card = "3" }, { name = "Bo", card = "3" } ]
+      , votes = [ { name = "Ann", card = "3", after = 2 }, { name = "Bo", card = "3", after = 5 } ]
       , agreed = "3"
       , took = 7
       }
     , { number = 3
       , label = "Search, \"fuzzy\""
       , deck = TShirt
-      , votes = [ { name = "Bo", card = "M" }, { name = "Di", card = "XL" } ]
+      , votes = [ { name = "Bo", card = "M", after = 6 }, { name = "Di", card = "XL", after = 6 } ]
       , agreed = "L"
       , took = 754
       }
@@ -112,6 +112,45 @@ suite =
                 (Expect.equal "## Story Point Saloon: room ABC234\n\nNo stories estimated yet.\n"
                     (Summary.markdown Summary.english { withVotes = False } "ABC234" [])
                 )
+        , U.test "a showdown is two ends three or more places apart in the deck, with everyone at each end" <| \_ ->
+            let
+                votes cards =
+                    Array.indexedMap (\i card -> { name = "P" ++ String.fromInt i, card = card }) cards
+            in
+            Task.succeed
+                (Expect.equal
+                    [ Just { low = { card = "3", names = [ "P0", "P2" ] }, high = { card = "13", names = [ "P1" ] } }
+                    , Nothing
+                    , Just { low = { card = "S", names = [ "P0" ] }, high = { card = "XL", names = [ "P1" ] } }
+                    , Nothing
+                    ]
+                    [ Summary.showdown Fibonacci (votes [ "3", "13", "3", "?" ])
+                    , Summary.showdown Fibonacci (votes [ "5", "13" ])
+                    , Summary.showdown TShirt (votes [ "S", "XL", "☕" ])
+                    , Summary.showdown Fibonacci (votes [ "?", "☕" ])
+                    ]
+                )
+        , U.test "the leaderboard: first to vote, in tune with the team, and at the ends of showdowns" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    [ { prize = Summary.FastestDraw, names = [ "Bo" ], count = 3 }
+                    , { prize = Summary.InTune, names = [ "Bo" ], count = 3 }
+                    , { prize = Summary.Showdowns, names = [ "Ann", "Cy" ], count = 1 }
+                    ]
+                    (Summary.leaderboard
+                        (rounds
+                            ++ [ { number = 4
+                                 , label = ""
+                                 , deck = Fibonacci
+                                 , votes = [ { name = "Ann", card = "2", after = 8 }, { name = "Bo", card = "8", after = 8 }, { name = "Cy", card = "13", after = 9 } ]
+                                 , agreed = "8"
+                                 , took = 9
+                                 }
+                               ]
+                        )
+                    )
+                )
+        , U.test "a session with no rounds has no awards" <| \_ -> Task.succeed (Expect.equal [] (Summary.leaderboard []))
         , U.test "CSV quotes what needs it, and has no names unless asked" <| \_ ->
             Task.succeed
                 (Expect.equal

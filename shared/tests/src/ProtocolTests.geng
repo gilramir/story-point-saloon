@@ -11,9 +11,11 @@ import Test.Runner.UnitNode as U
 
 clientMessages : Array ClientMessage
 clientMessages =
-    [ Create { token = "t", tab = "tab 1", name = "Pat \"the PM\"", deck = TShirt }
-    , Join { code = "ABC234", token = "t2", tab = "tab 2", name = "Ann", role = Observer, takeOver = False }
-    , Join { code = "ABC234", token = "t2", tab = "tab 3", name = "Ann", role = Engineer, takeOver = True }
+    [ Create { token = "t", tab = "tab 1", name = "Pat \"the PM\"", color = "teal", deck = TShirt }
+    , Join { code = "ABC234", token = "t2", tab = "tab 2", name = "Ann", color = "red", role = Observer, takeOver = False }
+    , Join { code = "ABC234", token = "t2", tab = "tab 3", name = "Ann", color = "", role = Engineer, takeOver = True }
+    , Toss { emoji = "🌵" }
+    , Act (SetLimit { seconds = 120 })
     , Act Start
     , Act (Vote { card = "☕" })
     , Act Withdraw
@@ -69,17 +71,22 @@ suite =
                                     State view ->
                                         { phase = view.phase, now = view.now }
 
-                                    Refused _ ->
+                                    _ ->
                                         { phase = Room.Explaining, now = -1 }
                             )
             in
             Task.succeed
                 (Expect.equal
                     [ Ok { phase = Room.Explaining, now = 42 }
-                    , Ok { phase = Room.Voting { since = 0 }, now = 42 }
-                    , Ok { phase = Room.Revealed { took = 10 }, now = 42 }
+                    , Ok { phase = Room.Voting { since = 3, limit = 0 }, now = 42 }
+                    , Ok { phase = Room.Revealed { took = 7 }, now = 42 }
                     ]
                     (Array.map sent rooms)
+                )
+        , U.test "a tossed reaction comes back as itself" <| \_ ->
+            Task.succeed
+                (Expect.equal (Ok (Tossed { by = 3, emoji = "🐎" }))
+                    (Protocol.decodeServer (Protocol.encodeServer (Tossed { by = 3, emoji = "🐎" })))
                 )
         , U.test "a hidden vote is not in the text sent to the others" <| \_ ->
             let
@@ -107,6 +114,8 @@ suite =
                     , EngineersOnly
                     , NotStarted
                     , AlreadyStarted
+                    , TimeUp
+                    , NoSuchLimit { seconds = 7 }
                     , AlreadyRevealed
                     , NoSuchCard { card = "XL" }
                     , RevealFirst

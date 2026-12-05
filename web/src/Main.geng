@@ -10,7 +10,14 @@ the rounds the server sent, in the page's language.
 
 Every word on the page is a key in `web/static/locales/` (`I18n`), and the
 theme, light, dark or the system's, is the reader's to choose. Both choices
-are kept in the browser.
+are kept in the browser, as are the reader's hat colour and whether the page
+makes sounds, which it does not until asked to (`Page.play`, made with the
+Web Audio API, so there are no sound files).
+
+The saloon's fun is drawn here from what the room says: the "3, 2, 1, draw!"
+from the vote's opening second, the showdown and the awards from
+`Ballpark.Summary`, the wanted poster when one engineer is holding up the
+vote, and "drinks on the house" when everyone agrees.
 -}
 
 import Ballpark.Deck as Deck exposing (Deck(..))
@@ -58,6 +65,21 @@ type alias Model =
     , preferred : Array String
     , theme : Theme
     , tick : Int64
+    , hat : String
+    , sound : Bool
+    , flying : Array Flying
+    , tosses : Int
+    }
+
+
+{-| A reaction tossed across the table, on its way: who tossed it, when it
+arrived, and which of the table's lanes it flies in. -}
+type alias Flying =
+    { key : Int
+    , by : String
+    , emoji : String
+    , at : Int64
+    , lane : Int
     }
 
 
@@ -77,7 +99,7 @@ type Screen
 
 
 type alias InRoomState =
-    { socket : WebSocket, hello : ClientMessage, room : View, arrived : Int64, label : String, estimate : String }
+    { socket : WebSocket, hello : ClientMessage, room : View, arrived : Int64, label : String, estimate : String, cued : Int }
 
 
 {-| The colours: the system's, or light or dark whatever the system says. -}
@@ -129,6 +151,10 @@ initial =
     , preferred = []
     , theme = Auto
     , tick = Int64.fromInt 0
+    , hat = ""
+    , sound = False
+    , flying = []
+    , tosses = 0
     }
 
 
@@ -158,13 +184,17 @@ type Msg
     | CopySummary
     | DownloadCsv
     | CopyInvite
+    | HatPicked String
+    | SoundPicked Bool
+    | Tossing String
     | Noted Text
     | Ignored
 
 
 {-| What the browser keeps and knows: the room in the address, this
-browser's token and this tab's id, the name last used, the language and theme chosen (`""`
-and `"auto"` when none was), and the browser's preferred languages. -}
+browser's token and this tab's id, the name last used, the language and theme
+chosen (`""` and `"auto"` when none was), the browser's preferred languages,
+the hat colour chosen (`""` for one by number) and whether sound is on. -}
 type alias Saved =
     { room : String
     , token : String
@@ -173,51 +203,28 @@ type alias Saved =
     , language : String
     , theme : String
     , preferred : Array String
+    , hat : String
+    , sound : Bool
     }
 
 
 start : Task Never Msg
 start =
-    Task.map
-        (\saved -> Started saved)
-        (roomInAddress
-            |> Task.andThen
-                (\room ->
-                    browserToken
-                        |> Task.andThen
-                            (\t ->
-                                browserTab
-                                    |> Task.map (\tab -> { token = t, tab = tab })
-                            )
-                        |> Task.andThen
-                            (\ids ->
-                                savedName
-                                    |> Task.andThen
-                                        (\name ->
-                                            savedLanguage
-                                                |> Task.andThen
-                                                    (\language ->
-                                                        savedTheme
-                                                            |> Task.andThen
-                                                                (\theme ->
-                                                                    browserLanguages
-                                                                        |> Task.map
-                                                                            (\preferred ->
-                                                                                { room = room
-                                                                                , token = ids.token
-                                                                                , tab = ids.tab
-                                                                                , name = name
-                                                                                , language = language
-                                                                                , theme = theme
-                                                                                , preferred = preferred
-                                                                                }
-                                                                            )
-                                                                )
-                                                    )
-                                        )
-                            )
-                )
-        )
+    let
+        add task set saved =
+            task |> Task.map (set saved)
+    in
+    Task.succeed { room = "", token = "", tab = "", name = "", language = "", theme = "auto", preferred = [], hat = "", sound = False }
+        |> Task.andThen (add roomInAddress (\saved room -> { saved | room = room }))
+        |> Task.andThen (add browserToken (\saved t -> { saved | token = t }))
+        |> Task.andThen (add browserTab (\saved tab -> { saved | tab = tab }))
+        |> Task.andThen (add savedName (\saved name -> { saved | name = name }))
+        |> Task.andThen (add savedLanguage (\saved language -> { saved | language = language }))
+        |> Task.andThen (add savedTheme (\saved theme -> { saved | theme = theme }))
+        |> Task.andThen (add browserLanguages (\saved preferred -> { saved | preferred = preferred }))
+        |> Task.andThen (add savedHat (\saved hat -> { saved | hat = hat }))
+        |> Task.andThen (add savedSound (\saved sound -> { saved | sound = sound }))
+        |> Task.map Started
 
 
 {-| Load the translations of the language to show. -}
@@ -264,6 +271,8 @@ update msg model =
                         , language = saved.language
                         , preferred = saved.preferred
                         , theme = themeFromName saved.theme
+                        , hat = saved.hat
+                        , sound = saved.sound
                     }
             in
             { model = next
@@ -280,7 +289,7 @@ update msg model =
             }
 
         Tick at ->
-            just { model | tick = Time.posixToMillis at }
+            ticked { model | tick = Time.posixToMillis at }
 
         Loaded (Ok i18n) ->
             let
@@ -345,14 +354,14 @@ update msg model =
             just { model | deck = deck }
 
         CreateRoom ->
-            withName model (\name -> Create { token = model.token, tab = model.tab, name = name, deck = model.deck })
+            withName model (\name -> Create { token = model.token, tab = model.tab, name = name, color = model.hat, deck = model.deck })
 
         JoinRoom ->
             if Protocol.cleanCode model.code == "" then
                 just { model | screen = Lobby { error = Just (say "error.enterCode") } }
 
             else
-                withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, tab = model.tab, name = name, role = model.role, takeOver = False })
+                withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, tab = model.tab, name = name, color = model.hat, role = model.role, takeOver = False })
 
         Listening _ ->
             just model
@@ -430,6 +439,34 @@ update msg model =
                         |> Task.andThen copy
                         |> Task.map (copied "note.copiedInvite")
                 )
+
+        HatPicked color ->
+            { model = { model | hat = color }
+            , command = Command.perform (saveHat color |> Task.map (\_ -> Ignored))
+            }
+
+        SoundPicked on ->
+            { model = { model | sound = on }
+            , command =
+                Command.batch
+                    [ Command.perform (saveSound on |> Task.map (\_ -> Ignored))
+                    , if on then
+                        -- a browser plays sound only after a click, so the
+                        -- click that turns it on is when it may start
+                        Command.perform (play "deal" |> Task.map (\_ -> Ignored))
+
+                      else
+                        Command.none
+                    ]
+            }
+
+        Tossing emoji ->
+            when model.screen is
+                InRoom r ->
+                    { model = model, command = send r.socket (Protocol.Toss { emoji = emoji }) }
+
+                _ ->
+                    just model
 
         Noted note ->
             just { model | note = Just note }
@@ -537,12 +574,13 @@ received text arrived model =
                         , token = model.token
                         , tab = model.tab
                         , name = model.name
+                        , color = me |> Maybe.map .color |> Maybe.withDefault model.hat
                         , role = me |> Maybe.map .role |> Maybe.withDefault model.role
                         , takeOver = False
                         }
 
                 fresh socket =
-                    { socket = socket, hello = hello, room = room, arrived = arrived, label = room.label, estimate = suggested room }
+                    { socket = socket, hello = hello, room = room, arrived = arrived, label = room.label, estimate = suggested room, cued = 0 }
             in
             when model.screen is
                 Connected { socket } ->
@@ -577,7 +615,18 @@ received text arrived model =
                         next =
                             { model | screen = InRoom { r | room = room, hello = hello, arrived = arrived, label = label, estimate = estimate } }
                     in
-                    { model = next, command = retitle next }
+                    { model = next
+                    , command =
+                        Command.batch
+                            [ retitle next
+                            , when sounds r.room room is
+                                Just name ->
+                                    cue model name
+
+                                Nothing ->
+                                    Command.none
+                            ]
+                    }
 
                 _ ->
                     just model
@@ -585,8 +634,123 @@ received text arrived model =
         Ok (Refused refusal) ->
             just { model | note = Just (I18n.refusal refusal) }
 
+        Ok (Tossed { by, emoji }) ->
+            when model.screen is
+                InRoom r ->
+                    let
+                        name =
+                            member by r.room |> Maybe.map .name |> Maybe.withDefault ""
+
+                        flying =
+                            { key = model.tosses, by = name, emoji = emoji, at = arrived, lane = modBy 7 (model.tosses * 3) }
+                    in
+                    just { model | flying = Array.pushLast flying model.flying, tosses = model.tosses + 1 }
+
+                _ ->
+                    just model
+
         Err _ ->
             just { model | note = Just (say "note.notUnderstood") }
+
+
+{-| What changed in the room that the page sounds, if anything: the PM
+saying go, a card dealt, the cards turned over (with cheers when everyone
+agrees), or this engineer now the last one the room waits for. -}
+sounds : View -> View -> Maybe String
+sounds before after =
+    let
+        voted room =
+            Array.keepIf (\m -> m.vote /= NotVoted) room.members |> Array.length
+
+        lastOne room =
+            voting room
+                && (member room.you room |> Maybe.map (\m -> m.role == Engineer && m.vote == NotVoted) |> Maybe.withDefault False)
+                && Room.remaining (Room.progress room) == 1
+    in
+    if before.phase == Explaining && voting after then
+        Just "spurs"
+
+    else if voting before && revealed after then
+        if agreedByAll after then
+            Just "cheers"
+
+        else
+            Just "reveal"
+
+    else if lastOne after && not (lastOne before) then
+        Just "bell"
+
+    else if voting after && voted after > voted before then
+        Just "deal"
+
+    else
+        Nothing
+
+
+{-| Play a sound, if the reader turned sound on. -}
+cue : Model -> String -> Command Msg
+cue model name =
+    if model.sound then
+        Command.perform (play name |> Task.map (\_ -> Ignored))
+
+    else
+        Command.none
+
+
+{-| A quarter second passed: reactions that have flown off the table go, and
+the vote's opening second, when it comes, sounds the draw. -}
+ticked : Model -> { model : Model, command : Command Msg }
+ticked model =
+    let
+        landed =
+            { model | flying = Array.keepIf (\f -> Int64.toInt (model.tick - f.at) < 2600) model.flying }
+    in
+    when landed.screen is
+        InRoom r ->
+            when r.room.phase is
+                Voting { since } ->
+                    let
+                        after =
+                            Int64.toInt (roomMillis landed r - Int64.fromInt (1000 * since))
+                    in
+                    if r.cued /= r.room.round && after >= 0 then
+                        { model = { landed | screen = InRoom { r | cued = r.room.round } }
+                        , command =
+                            if after < 1000 then
+                                cue landed "draw"
+
+                            else
+                                Command.none
+                        }
+
+                    else
+                        just landed
+
+                _ ->
+                    just landed
+
+        _ ->
+            just landed
+
+
+{-| The room's clock now, in milliseconds: its clock when its last message
+was sent, and this browser's since that arrived. -}
+roomMillis : Model -> InRoomState -> Int64
+roomMillis model r =
+    Int64.fromInt (1000 * r.room.now) + model.tick - r.arrived
+
+
+{-| Everyone who could vote did, and they all chose the same card. -}
+agreedByAll : View -> Bool
+agreedByAll room =
+    let
+        cards =
+            revealedCards room
+
+        missing =
+            Array.any (\m -> m.role == Engineer && m.vote == NotVoted) room.members
+    in
+    Array.length cards >= 2 && not missing && (Summary.tally room.deck cards).consensus
 
 
 {-| The tab's title says how the voting is going, so that someone looking at
@@ -871,6 +1035,10 @@ settings model =
                     I18n.languages
                 )
             )
+        , picker (t "settings.sound")
+            [ { label = t "settings.soundOff", chosen = not model.sound, msg = SoundPicked False }
+            , { label = "♪ " ++ t "settings.soundOn", chosen = model.sound, msg = SoundPicked True }
+            ]
         ]
 
 
@@ -885,6 +1053,22 @@ lobby error model =
         , Html.label [ A.class "field" ]
             [ Html.span [] [ Html.text (t "lobby.yourName") ]
             , Html.input [ A.value model.name, A.placeholder (t "lobby.namePlaceholder"), E.onInput NameChanged, A.autofocus True ] []
+            ]
+        , Html.div [ A.class "picker" ]
+            [ Html.span [] [ Html.text (t "hat.label") ]
+            , Html.div [ A.class "options hats" ]
+                (Array.map
+                    (\color ->
+                        Html.button
+                            [ A.classList [ { name = "hat-pick", on = True }, { name = "chosen", on = model.hat == color } ]
+                            , A.title (t ("hat." ++ color))
+                            , A.attribute "aria-label" (t ("hat." ++ color))
+                            , E.onClick (HatPicked color)
+                            ]
+                            [ hatIcon color ]
+                    )
+                    Room.colors
+                )
             ]
         , when error is
             Just why ->
@@ -952,7 +1136,12 @@ roomView model r =
     in
     Html.div [ A.class "room" ]
         [ storyView i18n myRole r
-        , Html.div [ A.class "table" ] (Array.map (seat i18n room) room.members)
+        , Html.div [ A.class "table" ]
+            (Array.map (seat i18n room) room.members
+                ++ tableTop model r
+                ++ [ Html.div [ A.class "flying" ] (Array.map tossed model.flying) ]
+            )
+        , reactionsBar i18n
         , when room.phase is
             Explaining ->
                 if myRole == Pm then
@@ -961,19 +1150,34 @@ roomView model r =
                 else
                     Html.p [ A.class "turn explaining" ] [ Html.text (I18n.t i18n "explain.wait") ]
 
-            Voting { since } ->
+            Voting { since, limit } ->
+                let
+                    ran =
+                        elapsed model r since
+                in
                 Html.div []
-                    [ clock i18n "clock.voting" True (elapsed model r since)
+                    [ if limit > 0 then
+                        lastCall i18n (max 0 (limit - ran))
+
+                      else
+                        clock i18n "clock.voting" True ran
                     , votingProgress i18n room
+                    , wanted i18n room ran
                     ]
 
             Revealed { took } ->
                 Html.div []
-                    [ clock i18n "clock.took" False took
+                    [ if agreedByAll room then
+                        Html.div [ A.class "drinks" ] [ Html.p [ A.class "drinks-sign" ] [ Html.text (I18n.t i18n "drinks.title") ] ]
+
+                      else
+                        Html.text ""
+                    , clock i18n "clock.took" False took
                     , tallyView i18n room
+                    , showdownView i18n room
                     ]
         , if myRole == Engineer then
-            hand i18n room me
+            hand i18n room me (opened model r)
 
           else
             Html.text ""
@@ -984,6 +1188,181 @@ roomView model r =
             Html.text ""
         , historyView model room
         ]
+
+
+{-| The vote is open: the PM said go and the countdown is over. -}
+opened : Model -> InRoomState -> Bool
+opened model r =
+    when r.room.phase is
+        Voting { since } ->
+            Int64.toInt (roomMillis model r - Int64.fromInt (1000 * since)) >= 0
+
+        _ ->
+            False
+
+
+{-| What lies on the table besides the seats: the countdown and the draw, a
+tumbleweed while the room waits on one engineer, and confetti when everyone
+agrees (the sign that says so hangs below the table). -}
+tableTop : Model -> InRoomState -> Array (Html Msg)
+tableTop model r =
+    let
+        i18n =
+            model.i18n
+    in
+    when r.room.phase is
+        Voting { since } ->
+            let
+                after =
+                    Int64.toInt (roomMillis model r - Int64.fromInt (1000 * since))
+            in
+            if after < 0 then
+                [ Html.div [ A.class "countdown", A.attribute "aria-live" "assertive" ]
+                    [ Html.span [ A.class "count" ] [ Html.text (String.fromInt ((999 - after) // 1000)) ] ]
+                ]
+
+            else if after < 1200 then
+                [ Html.div [ A.class "countdown draw", A.attribute "aria-live" "assertive" ]
+                    [ Html.span [ A.class "count" ] [ Html.text (I18n.t i18n "countdown.draw") ] ]
+                ]
+
+            else if holdout r.room /= Nothing && elapsed model r since >= wantedAfter then
+                [ Html.div [ A.class "tumbleweed", A.attribute "aria-hidden" "true" ] [] ]
+
+            else
+                []
+
+        Revealed _ ->
+            if agreedByAll r.room then
+                [ Html.div [ A.class "confetti", A.attribute "aria-hidden" "true" ]
+                    (Array.map (\_ -> Html.span [] []) (Array.range 1 24))
+                ]
+
+            else
+                []
+
+        Explaining ->
+            []
+
+
+{-| How many seconds into a vote the last engineer it waits for is wanted. -}
+wantedAfter : Int
+wantedAfter =
+    20
+
+
+{-| The one connected engineer the vote is still waiting for, once someone
+else has voted. -}
+holdout : View -> Maybe String
+holdout room =
+    let
+        p =
+            Room.progress room
+
+        waiting =
+            Array.keepIf (\m -> m.role == Engineer && m.connected && m.vote == NotVoted) room.members
+    in
+    when Array.first waiting is
+        Just m ->
+            if Array.length waiting == 1 && p.voted >= 1 then
+                Just m.name
+
+            else
+                Nothing
+
+        Nothing ->
+            Nothing
+
+
+{-| A wanted poster for the engineer holding up the vote. -}
+wanted : I18n -> View -> Int -> Html Msg
+wanted i18n room ran =
+    when holdout room is
+        Just name ->
+            if ran >= wantedAfter then
+                Html.div [ A.class "wanted" ]
+                    [ Html.p [ A.class "wanted-title" ] [ Html.text (I18n.t i18n "wanted.title") ]
+                    , Html.p [ A.class "wanted-name" ] [ Html.text name ]
+                    , Html.p [ A.class "wanted-for" ] [ Html.text (I18n.tr i18n "wanted.for" [ { placeholder = "time", replacement = Summary.duration ran } ]) ]
+                    , Html.p [ A.class "wanted-reward" ] [ Html.text (I18n.t i18n "wanted.reward") ]
+                    ]
+
+            else
+                Html.text ""
+
+        Nothing ->
+            Html.text ""
+
+
+{-| The low and high ends of a vote that is far apart, who speak first. -}
+showdownView : I18n -> View -> Html Msg
+showdownView i18n room =
+    let
+        votes =
+            Array.mapAndKeepJust
+                (\m ->
+                    when m.vote is
+                        Card c ->
+                            Just { name = m.name, card = c }
+
+                        _ ->
+                            Nothing
+                )
+                room.members
+
+        end key side =
+            Html.div [ A.class "showdown-end" ]
+                [ Html.span (cardLook room.deck side.card [ { name = "card face", on = True } ]) [ Html.text side.card ]
+                , Html.p [] [ Html.text (I18n.tr i18n key [ { placeholder = "names", replacement = I18n.names i18n side.names } ]) ]
+                ]
+    in
+    when Summary.showdown room.deck votes is
+        Just ends ->
+            Html.section [ A.class "showdown" ]
+                [ Html.h2 [] [ Html.text (I18n.t i18n "showdown.title") ]
+                , Html.div [ A.class "showdown-ends" ]
+                    [ end "showdown.low" ends.low
+                    , Html.span [ A.class "showdown-vs" ] [ Html.text (I18n.t i18n "showdown.versus") ]
+                    , end "showdown.high" ends.high
+                    ]
+                , Html.p [ A.class "hint" ] [ Html.text (I18n.t i18n "showdown.explain") ]
+                ]
+
+        Nothing ->
+            Html.text ""
+
+
+{-| The time left before last call. -}
+lastCall : I18n -> Int -> Html Msg
+lastCall i18n left =
+    Html.div [ A.classList [ { name = "clock", on = True }, { name = "running", on = True }, { name = "late", on = left <= 15 } ] ]
+        [ Html.span [ A.class "clock-label" ] [ Html.text (I18n.t i18n "clock.lastCall") ]
+        , Html.span [ A.class "clock-time" ] [ Html.text (Summary.duration left) ]
+        ]
+
+
+{-| The reactions anyone in the room may toss across the table. -}
+reactionsBar : I18n -> Html Msg
+reactionsBar i18n =
+    Html.div [ A.class "reactions" ]
+        [ Html.span [ A.class "hint" ] [ Html.text (I18n.t i18n "react.label") ]
+        , Html.div [ A.class "options" ]
+            (Array.map (\emoji -> Html.button [ A.class "react", E.onClick (Tossing emoji) ] [ Html.text emoji ]) Room.reactions)
+        ]
+
+
+tossed : Flying -> Html Msg
+tossed f =
+    Html.span [ A.class ("toss lane-" ++ String.fromInt f.lane) ]
+        [ Html.span [ A.class "toss-emoji" ] [ Html.text f.emoji ]
+        , Html.span [ A.class "toss-by" ] [ Html.text f.by ]
+        ]
+
+
+{-| A hat, drawn by the stylesheet in its colour. -}
+hatIcon : String -> Html msg
+hatIcon color =
+    Html.span [ A.class ("hat hat-" ++ color), A.attribute "aria-hidden" "true" ] []
 
 
 {-| How a card looks: its classes, and its heat, `heat-0` for the deck's
@@ -1123,7 +1502,15 @@ seat i18n room m =
 
             _ ->
                 Html.div [ A.class "card none" ] []
-        , Html.div [ A.class "who" ] [ Html.text m.name ]
+        , Html.div [ A.class "who" ]
+            [ hatIcon m.color
+            , Html.text m.name
+            , if m.role == Pm then
+                Html.span [ A.class "badge", A.title (I18n.t i18n "badge.sheriff") ] [ Html.text "★" ]
+
+              else
+                Html.text ""
+            ]
         , Html.div [ A.class "role" ]
             [ Html.text
                 (I18n.t i18n
@@ -1199,8 +1586,8 @@ tallyView i18n room =
         ]
 
 
-hand : I18n -> View -> Maybe MemberView -> Html Msg
-hand i18n room me =
+hand : I18n -> View -> Maybe MemberView -> Bool -> Html Msg
+hand i18n room me open =
     let
         mine =
             when me |> Maybe.map .vote is
@@ -1209,9 +1596,6 @@ hand i18n room me =
 
                 _ ->
                     ""
-
-        open =
-            voting room
     in
     Html.div []
         [ if not open || mine /= "" then
@@ -1288,6 +1672,21 @@ pmControls i18n r =
                         (\deck -> { label = I18n.deckName i18n deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
                         Deck.all
                     )
+                , picker (t "pm.limit")
+                    (Array.map
+                        (\seconds ->
+                            { label =
+                                if seconds == 0 then
+                                    t "pm.noLimit"
+
+                                else
+                                    Summary.duration seconds
+                            , chosen = room.limit == seconds
+                            , msg = Do (SetLimit { seconds = seconds })
+                            }
+                        )
+                        Room.limits
+                    )
                 ]
 
             Voting _ ->
@@ -1361,8 +1760,41 @@ historyView model room =
             , Html.button [ A.disabled (Array.isEmpty room.history), E.onClick CopySummary ] [ Html.text (t "history.copy") ]
             , Html.button [ A.class "quiet", A.disabled (Array.isEmpty room.history), E.onClick DownloadCsv ] [ Html.text (t "history.download") ]
             ]
+        , awardsView model.i18n room
         , Html.p [ A.class "hint" ] [ Html.text (t "history.keep") ]
         ]
+
+
+{-| The saloon's awards for the rounds so far. -}
+awardsView : I18n -> View -> Html Msg
+awardsView i18n room =
+    let
+        line award =
+            let
+                key =
+                    when award.prize is
+                        Summary.FastestDraw ->
+                            "awards.fastestDraw"
+
+                        Summary.InTune ->
+                            "awards.inTune"
+
+                        Summary.Showdowns ->
+                            "awards.showdowns"
+            in
+            Html.li [] [ Html.text (I18n.plural i18n key award.count [ { placeholder = "names", replacement = I18n.names i18n award.names } ]) ]
+
+        awards =
+            Summary.leaderboard room.history
+    in
+    if Array.isEmpty awards then
+        Html.text ""
+
+    else
+        Html.div [ A.class "awards" ]
+            [ Html.h3 [] [ Html.text (I18n.t i18n "awards.title") ]
+            , Html.ul [] (Array.map line awards)
+            ]
 
 
 th : String -> Html msg
@@ -1448,3 +1880,25 @@ copy : String -> Task x Bool
 
 @extern(js, "Page", "download")
 download : String -> String -> String -> Task x {}
+
+
+@extern(js, "Page", "savedHat")
+savedHat : Task x String
+
+
+@extern(js, "Page", "saveHat")
+saveHat : String -> Task x {}
+
+
+@extern(js, "Page", "savedSound")
+savedSound : Task x Bool
+
+
+@extern(js, "Page", "saveSound")
+saveSound : Bool -> Task x {}
+
+
+{-| Play one of the page's sounds: `deal`, `spurs`, `draw`, `reveal`,
+`cheers` or `bell`. -}
+@extern(js, "Page", "play")
+play : String -> Task x {}

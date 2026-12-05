@@ -30,18 +30,18 @@ page's to explain, and its reason is a code the page translates: `no-room`,
 hello : Pid -> String -> Task Never (Result Refusal { room : Pid, member : Int })
 hello socket text =
     when Protocol.decodeClient text is
-        Ok (Create { token, tab, name, deck }) ->
+        Ok (Create { token, tab, name, color, deck }) ->
             when Protocol.cleanName name is
                 Err problem ->
                     Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
 
                 Ok clean ->
                     makeRoom 5 { deck = deck, pm = token }
-                        |> Task.andThen (\room -> enter room { pid = socket, token = token, tab = tab, name = clean, role = Room.Pm, takeOver = False })
+                        |> Task.andThen (\room -> enter room { pid = socket, token = token, tab = tab, name = clean, color = color, role = Room.Pm, takeOver = False })
                         |> Task.map Ok
                         |> Task.onError (\refusal -> Task.succeed (Err refusal))
 
-        Ok (Join { code, token, tab, name, role, takeOver }) ->
+        Ok (Join { code, token, tab, name, color, role, takeOver }) ->
             when Protocol.cleanName name is
                 Err problem ->
                     Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
@@ -52,7 +52,7 @@ hello socket text =
                             (\found ->
                                 when found is
                                     Just room ->
-                                        enter room { pid = socket, token = token, tab = tab, name = clean, role = role, takeOver = takeOver }
+                                        enter room { pid = socket, token = token, tab = tab, name = clean, color = color, role = role, takeOver = takeOver }
                                             |> Task.map Ok
                                             |> Task.onError (\refusal -> Task.succeed (Err refusal))
 
@@ -68,6 +68,9 @@ hello socket text =
         Ok (Act _) ->
             Task.succeed (Err { code = 4400, why = "join-first" })
 
+        Ok (Toss _) ->
+            Task.succeed (Err { code = 4400, why = "join-first" })
+
         Err _ ->
             Task.succeed (Err { code = 4400, why = "not-understood" })
 
@@ -78,7 +81,7 @@ received room member text =
     RoomServer.submit room member text
 
 
-enter : Pid -> { pid : Pid, token : String, tab : String, name : String, role : Room.Role, takeOver : Bool } -> Task Refusal { room : Pid, member : Int }
+enter : Pid -> { pid : Pid, token : String, tab : String, name : String, color : String, role : Room.Role, takeOver : Bool } -> Task Refusal { room : Pid, member : Int }
 enter room who =
     RoomServer.join room who
         |> Task.mapError (\_ -> { code = 1011, why = "the room did not answer" })

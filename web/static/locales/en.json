@@ -9,7 +9,10 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "language": "Language",
-    "languageAuto": "Auto"
+    "languageAuto": "Auto",
+    "sound": "Sound",
+    "soundOn": "On",
+    "soundOff": "Off"
   },
   "lobby": {
     "lead": "Estimate stories together. Everyone picks a card; nobody sees the others until the last engineer has voted.",
@@ -66,7 +69,8 @@
   },
   "clock": {
     "voting": "Voting",
-    "took": "Voting took"
+    "took": "Voting took",
+    "lastCall": "Last call in"
   },
   "tally": {
     "agree": "Everyone agrees: {{spread}}",
@@ -82,7 +86,9 @@
     "clearVotes": "Clear the votes",
     "go": "Go!",
     "goHint": "Explain the story, then say go. Nobody can vote until you do.",
-    "stop": "Stop and count the votes"
+    "stop": "Stop and count the votes",
+    "limit": "Time limit",
+    "noLimit": "None"
   },
   "history": {
     "title": "Estimated so far",
@@ -127,7 +133,9 @@
     "alreadyJoined": "You have already joined.",
     "notUnderstood": "The server did not understand that.",
     "notStarted": "The vote has not started yet.",
-    "alreadyStarted": "The vote has already started."
+    "alreadyStarted": "The vote has already started.",
+    "timeUp": "Time's up: the vote is closed.",
+    "noSuchLimit": "{{seconds}} seconds is not one of the time limits."
   },
   "title": {
     "voting": "({{voted}}/{{engineers}} voted) Story Point Saloon",
@@ -161,5 +169,49 @@
       "votes": "votes",
       "seconds": "seconds"
     }
+  },
+  "hat": {
+    "label": "Your hat",
+    "red": "Red",
+    "orange": "Orange",
+    "gold": "Gold",
+    "green": "Green",
+    "teal": "Teal",
+    "blue": "Blue",
+    "purple": "Purple",
+    "pink": "Pink"
+  },
+  "badge": {
+    "sheriff": "Sheriff: this is the PM"
+  },
+  "countdown": {
+    "draw": "Draw!"
+  },
+  "wanted": {
+    "title": "Wanted",
+    "for": "For holding up the vote, {{time}} and counting",
+    "reward": "Reward: the gratitude of the whole saloon"
+  },
+  "showdown": {
+    "title": "Showdown!",
+    "low": "Low card: {{names}}",
+    "high": "High card: {{names}}",
+    "versus": "vs",
+    "explain": "Before the team settles, the low card explains, then the high card."
+  },
+  "drinks": {
+    "title": "Drinks on the house!"
+  },
+  "react": {
+    "label": "Toss across the table"
+  },
+  "awards": {
+    "title": "Saloon awards",
+    "fastestDraw_one": "Fastest draw: {{names}}, first to vote {{count}} time",
+    "fastestDraw_other": "Fastest draw: {{names}}, first to vote {{count}} times",
+    "inTune_one": "In tune with the table: {{names}}, on the agreed estimate {{count}} time",
+    "inTune_other": "In tune with the table: {{names}}, on the agreed estimate {{count}} times",
+    "showdowns_one": "Showdown regular: {{names}}, at one end of {{count}} showdown",
+    "showdowns_other": "Showdown regular: {{names}}, at one end of {{count}} showdowns"
   }
 }

@@ -1,11 +1,16 @@
 module Ballpark.Summary exposing
-    ( Options
+    ( Award
+    , Options
+    , Prize(..)
+    , Showdown
     , Tally
     , Words
     , csv
     , duration
     , english
+    , leaderboard
     , markdown
+    , showdown
     , spread
     , tally
     )
@@ -20,13 +25,14 @@ chat, and [`csv`](#csv) a file for a spreadsheet. Who voted what is left out
 unless [`Options`](#Options) asks for it, since not every team wants
 individual votes kept.
 
-@docs Tally, tally, spread
+@docs Tally, tally, spread, Showdown, showdown, Prize, Award, leaderboard
 @docs Options, Words, english, markdown, csv, duration
 
 -}
 
 import Ballpark.Deck as Deck exposing (Deck)
 import Ballpark.Room exposing (Estimated)
+import Dict exposing (Dict)
 
 
 {-| A round's votes counted.
@@ -328,3 +334,134 @@ field text =
 
     else
         text
+
+
+{-| The two ends of a vote that is far apart: the lowest estimate and who
+chose it, and the highest and who chose it. -}
+type alias Showdown =
+    { low : { card : String, names : Array String }
+    , high : { card : String, names : Array String }
+    }
+
+
+{-| A showdown, when the lowest and highest estimates are three or more
+places apart in the deck (3 and 13 of Fibonacci, S and XL of t-shirt
+sizes): those who chose them explain why, the lowest first, before the team
+agrees. `?` and `☕` are no end. -}
+showdown : Deck -> Array { a | name : String, card : String } -> Maybe Showdown
+showdown deck votes =
+    let
+        ranked =
+            Array.mapAndKeepJust (\v -> Deck.rank deck v.card |> Maybe.map (\r -> { name = v.name, card = v.card, rank = r })) votes
+
+        lowest =
+            Array.foldl (\v m -> min v.rank m) 1000 ranked
+
+        highest =
+            Array.foldl (\v m -> max v.rank m) -1 ranked
+
+        end r =
+            Array.keepIf (\v -> v.rank == r) ranked
+    in
+    when { low = Array.first (end lowest), high = Array.first (end highest) } is
+        { low = Just low, high = Just high } ->
+            if highest - lowest >= 3 then
+                Just
+                    { low = { card = low.card, names = Array.map .name (end lowest) }
+                    , high = { card = high.card, names = Array.map .name (end highest) }
+                    }
+
+            else
+                Nothing
+
+        _ ->
+            Nothing
+
+
+{-| The saloon's awards for a session. -}
+type Prize
+    = FastestDraw
+    | InTune
+    | Showdowns
+
+
+{-| A prize, who won it, and how many times they earned it. Tied winners
+share it. -}
+type alias Award =
+    { prize : Prize
+    , names : Array String
+    , count : Int
+    }
+
+
+{-| The awards of the rounds recorded so far: the fastest draw, who voted
+first most often; in tune, who most often chose the estimate the team
+agreed on; and showdowns, who was most often at one end of a showdown. A
+prize nobody earned is left out. Nobody's cards are shown. -}
+leaderboard : Array Estimated -> Array Award
+leaderboard rounds =
+    let
+        add name counts =
+            Dict.update name (\n -> Just (Maybe.withDefault 0 n + 1)) counts
+
+        fastest =
+            Array.foldl
+                (\round counts ->
+                    let
+                        first =
+                            Array.foldl (\v m -> min v.after m) 1000000 round.votes
+                    in
+                    Array.foldl add counts (Array.keepIf (\v -> v.after == first) round.votes |> Array.map .name)
+                )
+                Dict.empty
+                rounds
+
+        inTune =
+            Array.foldl
+                (\round counts -> Array.foldl add counts (Array.keepIf (\v -> v.card == round.agreed) round.votes |> Array.map .name))
+                Dict.empty
+                rounds
+
+        showdowns =
+            Array.foldl
+                (\round counts ->
+                    when showdown round.deck round.votes is
+                        Just ends ->
+                            Array.foldl add counts (ends.low.names ++ ends.high.names)
+
+                        Nothing ->
+                            counts
+                )
+                Dict.empty
+                rounds
+
+        award prize counts =
+            let
+                best =
+                    Dict.foldl (\_ n m -> max n m) 0 counts
+            in
+            if best == 0 then
+                Nothing
+
+            else
+                Just
+                    { prize = prize
+                    , names =
+                        Dict.foldl
+                            (\name n acc ->
+                                if n == best then
+                                    Array.pushLast name acc
+
+                                else
+                                    acc
+                            )
+                            []
+                            counts
+                    , count = best
+                    }
+    in
+    Array.mapAndKeepJust identity
+        [ award FastestDraw fastest
+        , award InTune inTune
+        , award Showdowns showdowns
+        ]

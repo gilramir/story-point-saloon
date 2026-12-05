@@ -26,8 +26,13 @@ server) and for JavaScript (the page).
 - **Roles:** the PM who made the room, engineers who vote, and observers who
   watch.
 - **Explain first, then vote.** Each story starts with the PM explaining
-  it, and nobody can vote until the PM presses **Go!**. Then a clock runs on
-  everyone's page, so the room can see how long the vote is taking.
+  it, and nobody can vote until the PM presses **Go!**. Every page then
+  counts "3, 2, 1, Draw!", and the server takes no vote before the draw, so
+  nobody gets a head start. Then a clock runs on everyone's page, so the room
+  can see how long the vote is taking.
+- **Last call.** Before a vote, the PM can give it a time limit (1, 2, 3 or
+  5 minutes). The clock then counts down, turns red in the last 15 seconds,
+  and at zero the server counts the votes as they stand.
 - **Hidden votes.** Before the reveal, the others' votes never leave the
   server: each page is sent only whether someone has voted, never the card.
   An engineer can change their vote until the reveal.
@@ -46,7 +51,12 @@ server) and for JavaScript (the page).
   records the agreed estimate, and switches the deck before a vote starts.
 - **After the reveal,** everyone sees the spread (lowest to highest, in the
   deck's order, so it works for t-shirt sizes too), how many chose each card,
-  whether everyone agreed, and who did not vote.
+  whether everyone agreed, and who did not vote. When everyone agrees, the
+  house buys a round: a sign and some confetti.
+- **The showdown.** When the lowest and highest cards are three or more
+  places apart in the deck (3 and 13, or S and XL), the reveal puts the two
+  ends face to face and asks the low card, then the high card, to explain
+  before the team settles. That is how planning poker is meant to work.
 - **The summary:** the stories estimated so far, copied as a Markdown table
   (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
   is left out unless the PM ticks "Include each person's vote". Each story
@@ -56,7 +66,20 @@ server) and for JavaScript (the page).
 - **The saloon.** The page is a wall of pine planks, the cards are dealt on
   green felt, and each card's colour runs from cool teal for the deck's
   lowest estimate to hot red for its highest, so a spread shows at a glance.
-  By night (the dark theme) the wood darkens and the lamps come up.
+  By night (the dark theme) the wood darkens and the lamps come up. Everyone
+  wears a hat in a colour they pick, and the PM wears the sheriff's star.
+- **Wanted.** Twenty seconds into a vote that is waiting on just one
+  engineer, a wanted poster goes up with their name, and a tumbleweed rolls
+  across the table.
+- **Reactions.** Anyone can toss 🤠 🌵 🔥 or 🐎 across the table. The server
+  passes on one a second from each person, and keeps none of them.
+- **Saloon awards** under the stories: the fastest draw (first to vote most
+  often), in tune with the table (most often on the agreed estimate) and the
+  showdown regular. Nobody's cards are shown.
+- **Sounds,** off until someone turns them on at the foot of the page: a card
+  dealt, spurs on Go, the draw, a piano chord on the reveal, a cheer when
+  everyone agrees, and a bell for the last one to vote. They are made with
+  the Web Audio API, so the page loads no sound files.
 - **Reconnecting:** each browser keeps a token, so a reload, a dropped
   connection or the room's link opened again comes back as the same person,
   with their role and their vote; a PM who closed the tab is the PM again.
@@ -67,14 +90,14 @@ server) and for JavaScript (the page).
   are told apart.
 - **No accounts and no database.** A room lives in the server's memory and
   closes 30 minutes after the last person leaves.
-- **English and Spanish.** The page speaks the first of the browser's
+- **English, Spanish and German.** The page speaks the first of the browser's
   preferred languages that it has, and English otherwise; anyone can pick
   another at the foot of the page, and the browser keeps the choice. The
   summary is written in the language of whoever copies it.
 - **Light, dark or the system's colours**, picked at the foot of the page and
   kept by the browser.
 
-![The PM's view after the reveal](docs/revealed.png)
+![The PM's view after a wide vote: Ann's 1 against Bo's and Cy's 13, and the showdown that asks Ann to explain first](docs/revealed.png)
 
 ## How it is built
 
@@ -97,7 +120,8 @@ a network:
   argument, the room's clock in whole seconds, so the rules stay pure and
   their tests need no clock. `Room.viewFor` is the only way a room is
   sent anywhere, and it shows the card only to its voter until the reveal.
-- `Ballpark.Summary`: the tally, the Markdown and the CSV.
+- `Ballpark.Summary`: the tally, the showdown, the awards, the Markdown and
+  the CSV.
 - `Ballpark.Protocol`: the JSON messages between page and server. Both ends
   are compiled from the same module, so they cannot disagree.
 
@@ -138,8 +162,8 @@ proves each one when the program is built. They cost nothing at run time.
 
 **`web/`** is a `Browser.element` program in Geng. `src/Ext/Page.js` holds
 the few browser features the `browser` package doesn't have yet: the page's
-address, local storage, the browser's languages, the clipboard and file
-downloads.
+address, local storage, the browser's languages, the clipboard, file
+downloads and the sounds.
 
 **Translations** are i18next JSON files, one per language, in
 `web/static/locales/`, read with
@@ -181,6 +205,8 @@ bin/check           # the unit tests, the translations' keys, both builds,
 The end-to-end test (`test/end-to-end.mjs`) starts the server, plays a PM, two
 engineers and an observer over WebSockets, and checks, among other things,
 that a hidden vote does not appear in any text sent to anyone but its voter.
+It does not wait out a time limit, which would take a minute; `Room.expire`'s
+unit tests check the rule.
 
 ## License
 
