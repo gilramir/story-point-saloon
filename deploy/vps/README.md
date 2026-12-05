@@ -42,50 +42,110 @@ server says so as it starts.
 
 ## Setting it up
 
-1. Build the image and copy it to the server:
+The server runs under rootless podman, as an account of its own that owns
+nothing else. Inside the container the program is user 1001; on the machine
+it is one of the account's subordinate IDs, such as 101000, which owns
+nothing at all. Even a way out of the container would land there, and not
+as root. These steps are for Ubuntu 24.04, whose podman is 4.9.
+
+1. **Build the image** on your own machine, save it, and copy it over with
+   the files from this directory:
 
    ```sh
    bin/build-image
-   podman save localhost/story-point-saloon:latest | ssh vps podman load
+   podman save localhost/story-point-saloon:latest | gzip > story-point-saloon.tar.gz
+   scp story-point-saloon.tar.gz deploy/vps/{story-point-saloon.container,Caddyfile,saloon-usage} vps:
    ```
 
-   (or push it to a registry and change `Image=` to match.)
+   The image is built for the machine you build it on (amd64, usually); on
+   the server, `uname -m` should say `x86_64`.
 
-2. On the server, install the unit, changing the port in `PublishPort` if
-   8080 is taken:
+2. **Install podman** and what rootless podman uses:
 
    ```sh
-   sudo cp story-point-saloon.container /etc/containers/systemd/
-   sudo systemctl daemon-reload
-   sudo systemctl start story-point-saloon
+   sudo apt update
+   sudo apt install -y podman uidmap slirp4netns passt
    ```
 
-   It starts again at boot by itself; Quadlet units are not `enable`d.
-   With rootless podman, use `~/.config/containers/systemd/` and
-   `systemctl --user`, and `loginctl enable-linger` so it runs while you are
-   logged out.
+3. **Make the account**, with no password and no login shell, and let its
+   services run while nobody is logged in:
 
-3. Add the `Caddyfile`'s site block to Caddy's configuration, with your host
-   name and the same port, and reload Caddy. It gets the certificate itself.
+   ```sh
+   sudo useradd --create-home --shell /usr/sbin/nologin saloon
+   grep saloon /etc/subuid                # saloon:…:65536, made by useradd
+   sudo loginctl enable-linger saloon
+   ```
+
+4. **Choose the port.** If 8080 is taken (`sudo ss -ltnp | grep :8080`),
+   change the first 8080 in `PublishPort=127.0.0.1:8080:8080` in
+   `story-point-saloon.container`; the second is the port inside the
+   container. It is bound to 127.0.0.1, so only this machine reaches it:
+   do not open it in the firewall.
+
+5. **Give the account the image and the unit**, and open a shell as it:
+
+   ```sh
+   sudo install -o saloon -g saloon -m 644 story-point-saloon.tar.gz story-point-saloon.container ~saloon/
+   sudo -u saloon -H env XDG_RUNTIME_DIR=/run/user/$(id -u saloon) bash
+   ```
+
+   `XDG_RUNTIME_DIR` is how `podman` and `systemctl --user` find the
+   account's services. In that shell:
+
+   ```sh
+   cd
+   podman load -i story-point-saloon.tar.gz && rm story-point-saloon.tar.gz
+   mkdir -p ~/.config/containers/systemd
+   mv story-point-saloon.container ~/.config/containers/systemd/
+   systemctl --user daemon-reload
+   systemctl --user start story-point-saloon
+   systemctl --user status story-point-saloon       # active (running)
+   curl -sI http://127.0.0.1:8080/ | head -1        # HTTP/1.1 200 OK
+   exit
+   ```
+
+   It starts again at boot by itself: a Quadlet unit is not `enable`d.
+
+6. **Caddy.** Add the `Caddyfile`'s site block to `/etc/caddy/Caddyfile`,
+   with your host name, whose DNS points at this machine, and the same port.
    To serve it under a path on a site you already have, such as
    `https://example.com/saloon/`, use the commented block at the end of the
-   `Caddyfile` instead. Nothing in the app needs to know its address: the
-   page makes its room links and its WebSocket address from the one it was
-   loaded from.
-   Its log goes to `/var/log/caddy/`; if Caddy cannot open the file there,
-   make the directory Caddy's: `sudo install -d -o caddy -g caddy
-   /var/log/caddy`.
+   `Caddyfile` instead. The access log goes to `/var/log/caddy/`:
 
-The port in `PublishPort` is bound to 127.0.0.1, so only Caddy reaches the
-server; do not open it in the firewall.
+   ```sh
+   sudo install -d -o caddy -g caddy /var/log/caddy
+   caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl reload caddy
+   ```
 
-A restart empties the rooms, so update between meetings: build and load the
-new image, then `systemctl restart story-point-saloon`.
+   Caddy gets the certificate itself, over ports 80 and 443, which the
+   firewall must let in.
+
+The server's output is in the journal:
+
+```sh
+sudo journalctl _SYSTEMD_USER_UNIT=story-point-saloon.service    # or, as saloon: journalctl --user -u story-point-saloon
+```
+
+To update it, copy the new image over and, in a shell as `saloon` (step 5):
+
+```sh
+podman load -i story-point-saloon.tar.gz && rm story-point-saloon.tar.gz
+systemctl --user restart story-point-saloon
+podman image prune -f
+```
+
+A restart empties the rooms, so update between meetings.
+
+This was tried on Linux Mint 22.3, which is Ubuntu 24.04 underneath: the
+unit as a user service, with the memory limit holding and the program
+running as user 101000 on the machine, and `saloon-usage` reading its lines
+from the user journal. Steps 3 and 5, which need root, were not.
 
 ## How much it is used
 
 Each room writes a line when it opens and one when it ends, 30 minutes
-after the last person left, which `journalctl -u story-point-saloon` shows:
+after the last person left, which the journal shows (above):
 
 ```
 2026-12-05T12:15:25Z saloon room-opened deck=tshirt
@@ -101,7 +161,7 @@ it is kept 14 days.
 
 ```sh
 sudo cp saloon-usage /usr/local/bin/
-sudo saloon-usage                                   # the last 30 days
+sudo saloon-usage                                   # the last 30 days, from saloon's service
 sudo saloon-usage --since "7 days ago" --caddy /var/log/caddy/saloon*.log*
 ```
 
@@ -113,6 +173,8 @@ day         opened  ended  used  people  stories  minutes  page loads  addresses
 `used` is the rooms that recorded a story, the ones a team really used,
 and `minutes` the median time they were in use. With `--caddy` it adds page
 loads, the different addresses they came from, and below the table the
-sites that sent people. It needs only Python 3, which Ubuntu has. A
+sites that sent people. `--account` names another account than `saloon`,
+and `--system` reads a system service. It needs only Python 3, which
+Ubuntu has. A
 restart of the server ends no room in the log, so rooms open at a restart
 are counted as opened but never as ended.

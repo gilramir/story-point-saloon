@@ -1,16 +1,16 @@
-# Story Point Saloon as a systemd service, run by podman (Quadlet, podman
-# 4.4 or later). Put this file in /etc/containers/systemd/ (or, to run it as
-# your own user, ~/.config/containers/systemd/), then:
+# Story Point Saloon as a systemd user service, run by rootless podman
+# (Quadlet, podman 4.4 or later), under an account of its own. As that
+# account, put this file in ~/.config/containers/systemd/, then:
 #
-#   systemctl daemon-reload
-#   systemctl start story-point-saloon      # add --user for your own user
+#   systemctl --user daemon-reload
+#   systemctl --user start story-point-saloon
 #
-# systemd makes story-point-saloon.service from it. See README.md.
+# systemd makes story-point-saloon.service from it, and starts it at boot
+# once the account has lingering on (loginctl enable-linger). README.md has
+# every step.
 
 [Unit]
 Description=Story Point Saloon
-After=network-online.target
-Wants=network-online.target
 
 [Container]
 # CHANGE: the image you built (bin/build-image) and loaded or pulled here.
@@ -40,4 +40,4 @@ Restart=always
 RestartSec=5
 
 [Install]
-WantedBy=multi-user.target default.target
+WantedBy=default.target

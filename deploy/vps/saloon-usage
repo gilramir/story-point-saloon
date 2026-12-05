@@ -9,7 +9,11 @@ different addresses they came from, and the sites that sent people.
 
     sudo saloon-usage                              # the last 30 days, from journald
     sudo saloon-usage --since "7 days ago" --caddy /var/log/caddy/saloon*.log*
-    podman logs story-point-saloon 2>&1 | saloon-usage --input -
+    podman logs systemd-story-point-saloon 2>&1 | saloon-usage --input -
+
+The server's lines are read from the user service of the account that runs
+it, saloon by default (--account), as README.md sets it up; --system reads a
+system service instead.
 
 Needs only Python 3. The server's lines name no person, story or room, and
 this keeps no addresses: it counts them, and forgets them.
@@ -20,6 +24,7 @@ import collections
 import datetime
 import gzip
 import json
+import pwd
 import re
 import statistics
 import subprocess
@@ -33,6 +38,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--since", default="30 days ago", help='as journalctl takes it (default "30 days ago")')
     parser.add_argument("--unit", default="story-point-saloon", help="the systemd unit (default story-point-saloon)")
+    parser.add_argument("--account", default="saloon", help="the account whose user service runs the server (default saloon)")
+    parser.add_argument("--system", action="store_true", help="the server is a system service, not an account's user service")
     parser.add_argument("--input", help="read the server's lines from this file instead of journald; - for standard input")
     parser.add_argument("--caddy", nargs="*", default=[], help="Caddy access logs, JSON, plain or .gz")
     args = parser.parse_args()
@@ -103,7 +110,17 @@ def server_lines(args):
         return sys.stdin
     if args.input:
         return open(args.input, encoding="utf-8", errors="replace")
-    command = ["journalctl", "--unit", args.unit, "--since", args.since, "--output", "cat", "--no-pager"]
+    unit = args.unit if args.unit.endswith(".service") else args.unit + ".service"
+    if args.system:
+        which = ["--unit", unit]
+    else:
+        try:
+            uid = pwd.getpwnam(args.account).pw_uid
+        except KeyError:
+            sys.exit(f"there is no account {args.account}: name it with --account, or use --system")
+        # what journalctl --user -u would match, for an account not this one
+        which = [f"_SYSTEMD_USER_UNIT={unit}", f"_UID={uid}"]
+    command = ["journalctl", *which, "--since", args.since, "--output", "cat", "--no-pager"]
     try:
         done = subprocess.run(command, capture_output=True, text=True, check=True)
     except FileNotFoundError:
