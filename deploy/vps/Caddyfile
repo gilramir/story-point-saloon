@@ -22,3 +22,18 @@ saloon.example.com {
 		}
 	}
 }
+
+# Or, on a site you already have, under a path: https://example.com/saloon/.
+# handle_path takes /saloon off before passing a request on, so the server
+# sees the same addresses as above; the page and its WebSocket address
+# everything from where the page is, and its room links keep the path. The
+# page needs the slash at the end, so /saloon is sent there. Put the log
+# block in this site's block, as above, if you want one.
+#
+# example.com {
+# 	redir /saloon /saloon/
+# 	handle_path /saloon/* {
+# 		reverse_proxy 127.0.0.1:8080
+# 		encode zstd gzip
+# 	}
+# }

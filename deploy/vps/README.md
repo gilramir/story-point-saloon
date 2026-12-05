@@ -55,6 +55,11 @@ server listens. In the container, change the port on the machine's side, in
 
 3. Add the `Caddyfile`'s site block to Caddy's configuration, with your host
    name and the same port, and reload Caddy. It gets the certificate itself.
+   To serve it under a path on a site you already have, such as
+   `https://example.com/saloon/`, use the commented block at the end of the
+   `Caddyfile` instead. Nothing in the app needs to know its address: the
+   page makes its room links and its WebSocket address from the one it was
+   loaded from.
    Its log goes to `/var/log/caddy/`; if Caddy cannot open the file there,
    make the directory Caddy's: `sudo install -d -o caddy -g caddy
    /var/log/caddy`.
