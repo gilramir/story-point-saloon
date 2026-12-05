@@ -110,6 +110,86 @@ test/     the end-to-end test
 bin/      build, run and test scripts
 ```
 
+### The processes
+
+On the BEAM, the application's supervision tree holds the rooms, one
+process each, started when a PM makes one and found by its code in a
+registry. Cowboy, started by the `web` worker, gives each open page a
+process of its own for its WebSocket.
+
+```mermaid
+flowchart TB
+  subgraph saloon["OTP application saloon"]
+    tree["Saloon.Server.Tree<br/>supervisor, one for one"]
+    roomsTree["rooms-tree<br/>supervisor, rest for one"]
+    registry[("rooms-by-code<br/>registry")]
+    rooms["rooms<br/>dynamic supervisor"]
+    roomA["room K7MX3Q<br/>Saloon.Server.Room"]
+    roomB["room P4WZ8D<br/>Saloon.Server.Room"]
+    web["web<br/>worker, Saloon.Server.Web"]
+    tree --> roomsTree
+    tree --> web
+    roomsTree --> registry
+    roomsTree --> rooms
+    rooms --> roomA
+    rooms --> roomB
+  end
+  subgraph cowboyApp["OTP application cowboy"]
+    listener["the listener on port 8080"]
+    sockets["a WebSocket process per open page<br/>saloon_web.erl"]
+    listener --> sockets
+  end
+  web -. "starts" .-> listener
+```
+
+Each page talks only to its own WebSocket process, and that process only to
+its room. The room holds the one copy of its state, and every change to it
+goes through `Saloon.Room`'s pure functions, in the room's process, one
+message at a time. The room monitors each WebSocket process, so a closed tab
+counts as gone, and each WebSocket process monitors its room, so a room that
+crashes closes the page's connection, and the page joins again.
+
+```mermaid
+flowchart LR
+  annTab["Ann's browser tab<br/>Main.geng: model, update, view<br/>Page.js"]
+  boTab["Bo's browser tab<br/>Main.geng: model, update, view<br/>Page.js"]
+  subgraph beam["The BEAM"]
+    annSock["Ann's<br/>WebSocket process"]
+    boSock["Bo's<br/>WebSocket process"]
+    room["room K7MX3Q<br/>a gen_server<br/>holding a Saloon.Room"]
+    registry[("rooms-by-code")]
+  end
+  annTab <== "JSON text over /ws" ==> annSock
+  boTab <== "JSON text over /ws" ==> boSock
+  annSock <-- "join, actions, tosses /<br/>the room as Ann may see it" --> room
+  boSock <-- "join, actions, tosses /<br/>the room as Bo may see it" --> room
+  annSock -. "finds the room by its code" .-> registry
+```
+
+The page and the server are compiled from the same `shared/` package, so
+`Saloon.Protocol`'s JSON is read by the code that wrote it, at both ends.
+Here is one vote. The room sends each member the room as that member may
+see it, so Ann's card never leaves the server until the reveal, except to
+Ann:
+
+```mermaid
+sequenceDiagram
+  participant AP as Ann's page
+  participant AS as Ann's WebSocket process
+  participant R as The room's process
+  participant BS as Bo's WebSocket process
+  participant BP as Bo's page
+  AP->>AS: {"type": "vote", "card": "8"}
+  AS->>R: cast: Ann's message
+  Note over R: Saloon.Room.act, pure:<br/>records the vote, and reveals<br/>if Ann was the last to vote
+  R->>AS: the room as Ann sees it: her 8
+  R->>BS: the room as Bo sees it: Ann voted, no card
+  AS->>AP: {"type": "state", ...}
+  BS->>BP: {"type": "state", ...}
+```
+
+### The code
+
 **`shared/`** is pure Geng, with no effects, so its unit tests run without
 a network:
 
