@@ -1519,13 +1519,12 @@ seat i18n room m =
             _ ->
                 Html.div [ A.class "card none" ] []
         , Html.div [ A.class "who" ]
-            [ hatIcon m.color
-            , Html.text m.name
-            , if m.role == Pm then
-                Html.span [ A.class "badge", A.title (I18n.t i18n "badge.sheriff") ] [ Html.text "★" ]
+            [ if m.role == Pm then
+                Html.span [ A.class "badge", A.title (I18n.t i18n "badge.sheriff"), A.attribute "role" "img", A.attribute "aria-label" (I18n.t i18n "badge.sheriff") ] []
 
               else
-                Html.text ""
+                hatIcon m.color
+            , Html.text m.name
             ]
         , Html.div [ A.class "role" ]
             [ Html.text

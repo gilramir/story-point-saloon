@@ -352,7 +352,18 @@
   .hat-pick .hat { width: 46px; height: 26px; margin: 0; }
   .hat-pick.chosen { background: var(--paper); border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass-light); }
   .lobby > .picker > span { color: var(--fg); font-weight: 600; }
-  .badge { color: var(--brass-light); margin-left: 4px; text-shadow: 0 0 6px rgba(246, 210, 119, 0.8), 0 1px 0 #000; }
+  /* The sheriff's badge, the PM's instead of a hat: a six-pointed star with
+     a ball on each point and a ring stamped in the middle, in brass. */
+  .badge {
+    display: inline-block; position: relative; width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px;
+    filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 3px rgba(246, 210, 119, 0.55));
+  }
+  .badge::before, .badge::after {
+    content: ""; position: absolute; inset: 0;
+    -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
+  }
+  .badge::before { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20.00 5.00 L24.00 13.07 L32.99 12.50 L28.00 20.00 L32.99 27.50 L24.00 26.93 L20.00 35.00 L16.00 26.93 L7.01 27.50 L12.00 20.00 L7.01 12.50 L16.00 13.07 Z'/%3E%3Ccircle cx='20.00' cy='3.50' r='2.8'/%3E%3Ccircle cx='34.29' cy='11.75' r='2.8'/%3E%3Ccircle cx='34.29' cy='28.25' r='2.8'/%3E%3Ccircle cx='20.00' cy='36.50' r='2.8'/%3E%3Ccircle cx='5.71' cy='28.25' r='2.8'/%3E%3Ccircle cx='5.71' cy='11.75' r='2.8'/%3E%3C/svg%3E"); background: linear-gradient(150deg, #fff1b8 0%, var(--brass-light) 30%, var(--brass) 60%, var(--brass-deep) 100%); }
+  .badge::after { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='5.2' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E"); background: rgba(90, 55, 10, 0.75); }
 
   /* The wanted poster for the one engineer the vote waits on. */
   .wanted {
