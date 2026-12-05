@@ -1,7 +1,8 @@
 # Running Story Point Saloon on a small server
 
-Two files: `story-point-saloon.container`, which runs the image as a systemd
-service with podman, and `Caddyfile`, which puts HTTPS in front of it.
+`story-point-saloon.container` runs the image as a systemd service with
+podman, `Caddyfile` puts HTTPS in front of it, and `saloon-usage` says how
+much it is used.
 
 ## What it costs
 
@@ -54,9 +55,47 @@ server listens. In the container, change the port on the machine's side, in
 
 3. Add the `Caddyfile`'s site block to Caddy's configuration, with your host
    name and the same port, and reload Caddy. It gets the certificate itself.
+   Its log goes to `/var/log/caddy/`; if Caddy cannot open the file there,
+   make the directory Caddy's: `sudo install -d -o caddy -g caddy
+   /var/log/caddy`.
 
 The port in `PublishPort` is bound to 127.0.0.1, so only Caddy reaches the
 server; do not open it in the firewall.
 
 A restart empties the rooms, so update between meetings: build and load the
 new image, then `systemctl restart story-point-saloon`.
+
+## How much it is used
+
+Each room writes a line when it opens and one when it ends, 30 minutes
+after the last person left, which `journalctl -u story-point-saloon` shows:
+
+```
+2026-12-05T12:15:25Z saloon room-opened deck=tshirt
+2026-12-05T12:47:37Z saloon room-closed minutes=1 people=3 most=3 stories=2 deck=tshirt
+```
+
+`minutes` is how long it was in use, `people` how many joined it, and `most`
+the most at once. The lines name no person, story or room. Caddy's log, as
+the `Caddyfile` sets it up, has each request, with the visitor's address;
+it is kept 14 days.
+
+`saloon-usage` puts the two together, a row for each day:
+
+```sh
+sudo cp saloon-usage /usr/local/bin/
+sudo saloon-usage                                   # the last 30 days
+sudo saloon-usage --since "7 days ago" --caddy /var/log/caddy/saloon*.log*
+```
+
+```
+day         opened  ended  used  people  stories  minutes  page loads  addresses
+2026-12-05       2      2     2       8        3        1           3          2
+```
+
+`used` is the rooms that recorded a story, the ones a team really used,
+and `minutes` the median time they were in use. With `--caddy` it adds page
+loads, the different addresses they came from, and below the table the
+sites that sent people. It needs only Python 3, which Ubuntu has. A
+restart of the server ends no room in the log, so rooms open at a restart
+are counted as opened but never as ended.

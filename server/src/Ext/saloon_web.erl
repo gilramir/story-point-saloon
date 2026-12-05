@@ -9,7 +9,7 @@
 
 -behaviour(cowboy_websocket).
 
--export([listen/2, code/2, replaced/3, setting/4]).
+-export([listen/2, code/2, replaced/3, setting/4, record/3]).
 -export([execute/2]).
 -export([init/2, websocket_init/1, websocket_handle/2, websocket_info/2]).
 
@@ -76,6 +76,13 @@ init(Req, _Opts) ->
         idle_timeout => 3 * ?PING,
         max_frame_size => number("SALOON_MAX_MESSAGE", 8192)
     }}.
+
+%% `Saloon.Server.Room.record': one line on standard output, with the time
+%% in UTC first, for deploy/vps/saloon-usage to read.
+record(Line, Succeed, _Fail) ->
+    Now = calendar:system_time_to_rfc3339(erlang:system_time(second), [{offset, "Z"}]),
+    io:put_chars(standard_io, [Now, " saloon ", Line, $\n]),
+    Succeed(#{}).
 
 %% `Saloon.Server.Socket.setting': a limit from the environment.
 setting(Name, Default, Succeed, _Fail) ->

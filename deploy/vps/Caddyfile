@@ -9,4 +9,16 @@ saloon.example.com {
 
 	# Compress the page and its script; the WebSockets are left alone.
 	encode zstd gzip
+
+	# Each request, one JSON line, for saloon-usage to count page loads and
+	# where people came from. The log holds visitors' addresses, so it is
+	# kept 14 days: a new file each 10 MB, the old ones gzipped and removed
+	# after 14 days.
+	log {
+		output file /var/log/caddy/saloon.log {
+			roll_size 10MiB
+			roll_keep 20
+			roll_keep_for 336h
+		}
+	}
 }

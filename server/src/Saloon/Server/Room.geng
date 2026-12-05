@@ -28,6 +28,12 @@ PM, since those are what its supervisor started it with. The pages see their
 connection close, reconnect, and join again with their tokens. The rounds
 already estimated are lost, which is why the PM's page offers the summary to
 download.
+
+**A room writes a line to the server's output when it opens and when it
+ends**, for whoever runs the server to count how it is used
+(`deploy/vps/saloon-usage`): how long it was in use, how many people joined
+it, the most at once, how many stories it recorded, and its deck. Nothing
+in the lines names a person, a story or the room.
 -}
 
 import Beam.Client as Client exposing (CallError)
@@ -35,7 +41,7 @@ import Beam.Process as Process exposing (Pid)
 import Beam.Server as Server
 import Dict exposing (Dict)
 import Int64
-import Saloon.Deck exposing (Deck)
+import Saloon.Deck as Deck exposing (Deck)
 import Saloon.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
 import Saloon.Room as Room exposing (Room)
 import Task exposing (Task)
@@ -55,6 +61,7 @@ type alias State =
     , connections : Int
     , emptied : Int
     , tossed : Dict Int Int
+    , most : Int
     }
 
 
@@ -79,7 +86,8 @@ spec made =
     Server.spec
         { init =
             Server.init
-                (Time.now
+                (record ("room-opened deck=" ++ Deck.name made.deck)
+                    |> Task.andThen (\_ -> Time.now)
                     |> Task.map
                         (\started ->
                             { born = Time.posixToMillis started
@@ -88,6 +96,7 @@ spec made =
                             , connections = 0
                             , emptied = 0
                             , tossed = Dict.empty
+                            , most = 0
                             }
                         )
                 )
@@ -150,11 +159,15 @@ joinAs who name state =
                 connection =
                     state.connections + 1
 
+                sockets =
+                    Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
+
                 next =
                     { state
                         | room = joined.room
-                        , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
+                        , sockets = sockets
                         , connections = connection
+                        , most = max state.most (Dict.count sockets)
                     }
 
                 -- the member's earlier connection, if it is still open, is
@@ -323,11 +336,32 @@ handleInfo info =
 
                 Idle { emptied } ->
                     if emptied == state.emptied && Dict.isEmpty state.sockets then
-                        Task.succeed Server.Stop
+                        closing state
+                            |> Task.map (\_ -> Server.Stop)
 
                     else
                         Task.succeed (Server.Continue state)
         )
+
+
+{-| The line the room writes as it ends: it has been empty for
+`idleTimeout`, which does not count as in use. -}
+closing : State -> Task Never {}
+closing state =
+    clock state
+        |> Task.andThen
+            (\now ->
+                record
+                    (String.join " "
+                        [ "room-closed"
+                        , "minutes=" ++ String.fromInt (max 0 (now - idleTimeout // 1000) // 60)
+                        , "people=" ++ String.fromInt (Array.length state.room.members)
+                        , "most=" ++ String.fromInt state.most
+                        , "stories=" ++ String.fromInt (Array.length state.room.history)
+                        , "deck=" ++ Deck.name state.room.deck
+                        ]
+                    )
+            )
 
 
 {-| Start the idle timer when the room has just become empty. -}
@@ -377,3 +411,8 @@ tell id message state =
 again from another one (`saloon_web`, 4409 `joined-elsewhere`). -}
 @extern(erlang, "saloon_web", "replaced")
 replaced : Pid -> Task x {}
+
+
+{-| Write a line to the server's output, after the time and `saloon`. -}
+@extern(erlang, "saloon_web", "record")
+record : String -> Task x {}
