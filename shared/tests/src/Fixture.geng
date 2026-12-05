@@ -1,0 +1,41 @@
+module Fixture exposing (crew, done, plainSuite)
+
+{-| What the suites share: a room with a PM, two engineers and an observer. -}
+
+import Ballpark.Deck exposing (Deck(..))
+import Ballpark.Room as Room exposing (Role(..), Room)
+import Test.Runner.UnitNode as U
+
+
+plainSuite : String -> Array (U.Test {}) -> U.Suite
+plainSuite name tests =
+    U.suite
+        { name = name
+        , setUpSuite = U.noSuiteFixture
+        , tearDownSuite = U.noTearDown
+        , setUp = U.noFixture
+        , tearDown = U.noTearDown
+        , tests = tests
+        }
+
+
+{-| Pat the PM is 1, the engineers Ann and Bo are 2 and 3, and Oz the
+observer is 4. -}
+crew : Room
+crew =
+    Room.new { code = "ABC234", deck = Fibonacci, pm = "t-pat" }
+        |> join "t-pat" "Pat" Pm
+        |> join "t-ann" "Ann" Engineer
+        |> join "t-bo" "Bo" Engineer
+        |> join "t-oz" "Oz" Observer
+
+
+join : String -> String -> Role -> Room -> Room
+join token name role room =
+    (Room.join { token = token, name = name, role = role } room).room
+
+
+{-| Apply each action in turn, by member id, failing on the first refusal. -}
+done : Array { by : Int, action : Room.Action } -> Room -> Result String Room
+done steps room =
+    Array.foldl (\step result -> Result.andThen (Room.act step.by step.action) result) (Ok room) steps

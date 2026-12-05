@@ -1,0 +1,54 @@
+{
+  "lockfile_version": "1",
+  "packages": {
+    "github:NixOS/nixpkgs/c80073788adf88abfdc443465311f00e7a231600#beam27Packages.rebar3": {
+      "resolved": "github:NixOS/nixpkgs/c80073788adf88abfdc443465311f00e7a231600#beam27Packages.rebar3"
+    },
+    "github:NixOS/nixpkgs/c80073788adf88abfdc443465311f00e7a231600#erlang_27": {
+      "resolved": "github:NixOS/nixpkgs/c80073788adf88abfdc443465311f00e7a231600#erlang_27"
+    },
+    "github:NixOS/nixpkgs/nixpkgs-unstable": {
+      "last_modified": "2026-12-01T01:59:09Z",
+      "resolved": "github:NixOS/nixpkgs/478c8314389ef60a6286b825d8ab363ab62f73bd?lastModified=1796090349"
+    },
+    "nodejs@22": {
+      "last_modified": "2026-12-01T01:59:09Z",
+      "plugin_version": "0.0.6",
+      "resolved": "github:NixOS/nixpkgs/478c8314389ef60a6286b825d8ab363ab62f73bd#nodejs_22",
+      "source": "devbox-search",
+      "version": "22.23.5",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/q731jriax6gw8gmbji33s1m2jzivrh45-nodejs-22.23.5",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/q731jriax6gw8gmbji33s1m2jzivrh45-nodejs-22.23.5"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/0pfcmwaam8ji2xfa622d2cd01pv4vjvk-nodejs-22.23.5",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/0pfcmwaam8ji2xfa622d2cd01pv4vjvk-nodejs-22.23.5"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/zypldsi0cha9mv7bb66msp5rd1abag9c-nodejs-22.23.5",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/zypldsi0cha9mv7bb66msp5rd1abag9c-nodejs-22.23.5"
+        }
+      }
+    }
+  }
+}

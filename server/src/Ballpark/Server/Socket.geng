@@ -1,0 +1,119 @@
+module Ballpark.Server.Socket exposing
+    ( hello
+    , received
+    )
+
+{-| What the WebSocket handler (`src/Ext/ballpark_web.erl`) calls, each run
+as a task in the handler's own process.
+-}
+
+import Ballpark.Deck exposing (Deck)
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..))
+import Ballpark.Room as Room
+import Ballpark.Server.Room as RoomServer
+import Beam.Process exposing (Pid)
+import Beam.Registry as Registry
+import Beam.Supervisor as Supervisor
+import Task exposing (Task)
+
+
+type alias Refusal =
+    { code : Int, why : String }
+
+
+{-| The page's first message: make a room and join it as its PM, or join a
+room by its code. The answer is the room's process and the member's id, or
+the close code and reason to close the connection with. -}
+hello : Pid -> String -> Task Never (Result Refusal { room : Pid, member : Int })
+hello socket text =
+    when Protocol.decodeClient text is
+        Ok (Create { token, name, deck }) ->
+            when Protocol.cleanName name is
+                Err why ->
+                    Task.succeed (Err { code = 4400, why = why })
+
+                Ok clean ->
+                    makeRoom 5 { deck = deck, pm = token }
+                        |> Task.andThen (\room -> enter room { pid = socket, token = token, name = clean, role = Room.Pm })
+                        |> Task.map Ok
+                        |> Task.onError (\refusal -> Task.succeed (Err refusal))
+
+        Ok (Join { code, token, name, role }) ->
+            when Protocol.cleanName name is
+                Err why ->
+                    Task.succeed (Err { code = 4400, why = why })
+
+                Ok clean ->
+                    Registry.whereis "rooms-by-code" (Protocol.cleanCode code)
+                        |> Task.andThen
+                            (\found ->
+                                when found is
+                                    Just room ->
+                                        enter room { pid = socket, token = token, name = clean, role = role }
+                                            |> Task.map Ok
+                                            |> Task.onError (\refusal -> Task.succeed (Err refusal))
+
+                                    Nothing ->
+                                        Task.succeed
+                                            (Err
+                                                { code = 4404
+                                                , why = "There is no room " ++ Protocol.cleanCode code ++ ". A room closes 30 minutes after everyone has left."
+                                                }
+                                            )
+                            )
+
+        Ok (Act _) ->
+            Task.succeed (Err { code = 4400, why = "join a room first" })
+
+        Err why ->
+            Task.succeed (Err { code = 4400, why = why })
+
+
+{-| A later message from the page of member `member`, for the room. -}
+received : Pid -> Int -> String -> Task Never {}
+received room member text =
+    RoomServer.submit room member text
+
+
+enter : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task Refusal { room : Pid, member : Int }
+enter room who =
+    RoomServer.join room who
+        |> Task.map (\member -> { room = room, member = member })
+        |> Task.mapError (\_ -> { code = 1011, why = "the room did not answer" })
+
+
+{-| Start a room under a new code. A code already taken is drawn again, a
+few times. -}
+makeRoom : Int -> { deck : Deck, pm : String } -> Task Refusal Pid
+makeRoom tries made =
+    newCode
+        |> Task.andThen
+            (\code ->
+                Supervisor.startChild "rooms"
+                    (Supervisor.server code (RoomServer.spec { code = code, deck = made.deck, pm = made.pm })
+                        |> Supervisor.withRegistry "rooms-by-code"
+                        |> Supervisor.withRestart Supervisor.Transient
+                    )
+                    |> Task.onError
+                        (\error ->
+                            when error is
+                                Supervisor.AlreadyStarted ->
+                                    if tries > 1 then
+                                        makeRoom (tries - 1) made
+
+                                    else
+                                        Task.fail { code = 1011, why = "no free room code" }
+
+                                Supervisor.NoSupervisor ->
+                                    Task.fail { code = 1011, why = "the rooms are not running" }
+
+                                Supervisor.StartFailed why ->
+                                    Task.fail { code = 1011, why = "the room did not start: " ++ why }
+                        )
+            )
+
+
+{-| Six characters from an alphabet without look-alikes (no 0, O, 1, I or
+L), drawn from the operating system's random source. -}
+@extern(erlang, "ballpark_web", "code")
+newCode : Task x String

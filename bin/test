@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The shared package's unit tests (shared/tests/, on gren-unit-node), run on
+# node. Arguments go to the runner: `bin/test --help`.
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+cd "$root/shared/tests"
+geng make Main --output=app >/dev/null
+"$geng_node" app "$@"

@@ -1,0 +1,373 @@
+module Ballpark.Protocol exposing
+    ( ClientMessage(..)
+    , ServerMessage(..)
+    , cleanCode
+    , cleanName
+    , decodeClient
+    , decodeServer
+    , encodeClient
+    , encodeServer
+    )
+
+{-| The messages between the page and the server, over a WebSocket, as JSON
+text. Both sides are compiled from this module, the page to JavaScript and the
+server to the BEAM, so they cannot disagree about the format.
+
+A page's first message is [`Create`](#ClientMessage) or
+[`Join`](#ClientMessage); every later one is an [`Act`](#ClientMessage). The
+server answers each change to the room with the room as that page's member
+sees it ([`State`](#ServerMessage)), and an action it refuses with why
+([`Refused`](#ServerMessage)).
+
+@docs ClientMessage, encodeClient, decodeClient
+@docs ServerMessage, encodeServer, decodeServer
+@docs cleanName, cleanCode
+
+-}
+
+import Ballpark.Deck as Deck exposing (Deck)
+import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Phase(..), Role, Shown(..), View)
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode exposing (Value)
+
+
+{-| What a page says. -}
+type ClientMessage
+    = Create { token : String, name : String, deck : Deck }
+    | Join { code : String, token : String, name : String, role : Role }
+    | Act Action
+
+
+{-| What the server says. -}
+type ServerMessage
+    = State View
+    | Refused { why : String }
+
+
+{-| A person's name as the room shows it: trimmed, 1 to 40 characters. -}
+cleanName : String -> Result String String
+cleanName raw =
+    let
+        name =
+            String.trim raw
+    in
+    if name == "" then
+        Err "enter your name"
+
+    else if String.count name > 40 then
+        Err "a name is at most 40 characters"
+
+    else
+        Ok name
+
+
+{-| A room's code as typed: trimmed and upper-cased. -}
+cleanCode : String -> String
+cleanCode raw =
+    String.toUpper (String.trim raw)
+
+
+tagged : String -> Array { key : String, value : Value } -> Value
+tagged kind fields =
+    Encode.object (Array.pushFirst { key = "type", value = Encode.string kind } fields)
+
+
+{-| A page's message as JSON text. -}
+encodeClient : ClientMessage -> String
+encodeClient message =
+    Encode.encode 0
+        (when message is
+            Create { token, name, deck } ->
+                tagged "create"
+                    [ { key = "token", value = Encode.string token }
+                    , { key = "name", value = Encode.string name }
+                    , { key = "deck", value = Encode.string (Deck.name deck) }
+                    ]
+
+            Join { code, token, name, role } ->
+                tagged "join"
+                    [ { key = "code", value = Encode.string code }
+                    , { key = "token", value = Encode.string token }
+                    , { key = "name", value = Encode.string name }
+                    , { key = "role", value = Encode.string (Room.roleName role) }
+                    ]
+
+            Act action ->
+                encodeAction action
+        )
+
+
+encodeAction : Action -> Value
+encodeAction action =
+    when action is
+        Vote { card } ->
+            tagged "vote" [ { key = "card", value = Encode.string card } ]
+
+        Withdraw ->
+            tagged "withdraw" []
+
+        Reveal ->
+            tagged "reveal" []
+
+        Revote ->
+            tagged "revote" []
+
+        Accept { estimate } ->
+            tagged "accept" [ { key = "estimate", value = Encode.string estimate } ]
+
+        SetLabel { label } ->
+            tagged "label" [ { key = "label", value = Encode.string label } ]
+
+        SwitchDeck { deck } ->
+            tagged "deck" [ { key = "deck", value = Encode.string (Deck.name deck) } ]
+
+
+deckDecoder : Decoder Deck
+deckDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\wire ->
+                when Deck.fromName wire is
+                    Just deck ->
+                        Decode.succeed deck
+
+                    Nothing ->
+                        Decode.fail ("no deck named " ++ wire)
+            )
+
+
+roleDecoder : Decoder Role
+roleDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\wire ->
+                when Room.roleFromName wire is
+                    Just role ->
+                        Decode.succeed role
+
+                    Nothing ->
+                        Decode.fail ("no role named " ++ wire)
+            )
+
+
+{-| A page's message from JSON text, or why it is not one. -}
+decodeClient : String -> Result String ClientMessage
+decodeClient text =
+    Decode.decodeString
+        (Decode.field "type" Decode.string |> Decode.andThen clientDecoder)
+        text
+        |> Result.mapError Decode.errorToString
+
+
+clientDecoder : String -> Decoder ClientMessage
+clientDecoder kind =
+    let
+        string key =
+            Decode.field key Decode.string
+
+        act decoder =
+            Decode.map Act decoder
+    in
+    when kind is
+        "create" ->
+            Decode.map3 (\token name deck -> Create { token = token, name = name, deck = deck })
+                (string "token")
+                (string "name")
+                (Decode.field "deck" deckDecoder)
+
+        "join" ->
+            Decode.map4 (\code token name role -> Join { code = code, token = token, name = name, role = role })
+                (string "code")
+                (string "token")
+                (string "name")
+                (Decode.field "role" roleDecoder)
+
+        "vote" ->
+            act (Decode.map (\card -> Vote { card = card }) (string "card"))
+
+        "withdraw" ->
+            act (Decode.succeed Withdraw)
+
+        "reveal" ->
+            act (Decode.succeed Reveal)
+
+        "revote" ->
+            act (Decode.succeed Revote)
+
+        "accept" ->
+            act (Decode.map (\estimate -> Accept { estimate = estimate }) (string "estimate"))
+
+        "label" ->
+            act (Decode.map (\label -> SetLabel { label = label }) (string "label"))
+
+        "deck" ->
+            act (Decode.map (\deck -> SwitchDeck { deck = deck }) (Decode.field "deck" deckDecoder))
+
+        _ ->
+            Decode.fail ("no message named " ++ kind)
+
+
+{-| The server's message as JSON text. -}
+encodeServer : ServerMessage -> String
+encodeServer message =
+    Encode.encode 0
+        (when message is
+            State view ->
+                tagged "state" [ { key = "room", value = encodeView view } ]
+
+            Refused { why } ->
+                tagged "refused" [ { key = "why", value = Encode.string why } ]
+        )
+
+
+encodeView : View -> Value
+encodeView view =
+    Encode.object
+        [ { key = "code", value = Encode.string view.code }
+        , { key = "you", value = Encode.int view.you }
+        , { key = "deck", value = Encode.string (Deck.name view.deck) }
+        , { key = "revealed", value = Encode.bool (view.phase == Revealed) }
+        , { key = "round", value = Encode.int view.round }
+        , { key = "label", value = Encode.string view.label }
+        , { key = "members", value = Encode.array encodeMember view.members }
+        , { key = "history", value = Encode.array encodeEstimated view.history }
+        ]
+
+
+{-| A member, with their vote as `"voted": true` and no card while it is
+hidden: the card is only in the text when the reader may see it. -}
+encodeMember : MemberView -> Value
+encodeMember member =
+    Encode.object
+        ([ { key = "id", value = Encode.int member.id }
+         , { key = "name", value = Encode.string member.name }
+         , { key = "role", value = Encode.string (Room.roleName member.role) }
+         , { key = "connected", value = Encode.bool member.connected }
+         ]
+            ++ (when member.vote is
+                    NotVoted ->
+                        [ { key = "voted", value = Encode.bool False } ]
+
+                    Voted ->
+                        [ { key = "voted", value = Encode.bool True } ]
+
+                    Card card ->
+                        [ { key = "voted", value = Encode.bool True }
+                        , { key = "card", value = Encode.string card }
+                        ]
+               )
+        )
+
+
+encodeEstimated : Estimated -> Value
+encodeEstimated round =
+    Encode.object
+        [ { key = "number", value = Encode.int round.number }
+        , { key = "label", value = Encode.string round.label }
+        , { key = "deck", value = Encode.string (Deck.name round.deck) }
+        , { key = "agreed", value = Encode.string round.agreed }
+        , { key = "votes"
+          , value =
+                Encode.array
+                    (\v -> Encode.object [ { key = "name", value = Encode.string v.name }, { key = "card", value = Encode.string v.card } ])
+                    round.votes
+          }
+        ]
+
+
+{-| The server's message from JSON text, or why it is not one. -}
+decodeServer : String -> Result String ServerMessage
+decodeServer text =
+    Decode.decodeString
+        (Decode.field "type" Decode.string
+            |> Decode.andThen
+                (\kind ->
+                    when kind is
+                        "state" ->
+                            Decode.map State (Decode.field "room" viewDecoder)
+
+                        "refused" ->
+                            Decode.map (\why -> Refused { why = why }) (Decode.field "why" Decode.string)
+
+                        _ ->
+                            Decode.fail ("no message named " ++ kind)
+                )
+        )
+        text
+        |> Result.mapError Decode.errorToString
+
+
+viewDecoder : Decoder View
+viewDecoder =
+    Decode.map8
+        (\code you deck revealed round label members history ->
+            { code = code
+            , you = you
+            , deck = deck
+            , phase =
+                if revealed then
+                    Revealed
+
+                else
+                    Voting
+            , round = round
+            , label = label
+            , members = members
+            , history = history
+            }
+        )
+        (Decode.field "code" Decode.string)
+        (Decode.field "you" Decode.int)
+        (Decode.field "deck" deckDecoder)
+        (Decode.field "revealed" Decode.bool)
+        (Decode.field "round" Decode.int)
+        (Decode.field "label" Decode.string)
+        (Decode.field "members" (Decode.array memberDecoder))
+        (Decode.field "history" (Decode.array estimatedDecoder))
+
+
+memberDecoder : Decoder MemberView
+memberDecoder =
+    Decode.map6
+        (\id name role connected voted card ->
+            { id = id
+            , name = name
+            , role = role
+            , connected = connected
+            , vote =
+                when card is
+                    Just c ->
+                        Card c
+
+                    Nothing ->
+                        if voted then
+                            Voted
+
+                        else
+                            NotVoted
+            }
+        )
+        (Decode.field "id" Decode.int)
+        (Decode.field "name" Decode.string)
+        (Decode.field "role" roleDecoder)
+        (Decode.field "connected" Decode.bool)
+        (Decode.field "voted" Decode.bool)
+        (Decode.maybe (Decode.field "card" Decode.string))
+
+
+estimatedDecoder : Decoder Estimated
+estimatedDecoder =
+    Decode.map5
+        (\number label deck agreed votes -> { number = number, label = label, deck = deck, agreed = agreed, votes = votes })
+        (Decode.field "number" Decode.int)
+        (Decode.field "label" Decode.string)
+        (Decode.field "deck" deckDecoder)
+        (Decode.field "agreed" Decode.string)
+        (Decode.field "votes"
+            (Decode.array
+                (Decode.map2 (\name card -> { name = name, card = card })
+                    (Decode.field "name" Decode.string)
+                    (Decode.field "card" Decode.string)
+                )
+            )
+        )

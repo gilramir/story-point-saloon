@@ -1,0 +1,229 @@
+module Ballpark.Server.Room exposing
+    ( join
+    , spec
+    , submit
+    )
+
+{-| A room's process: a `gen_server` whose callbacks are Geng, holding one
+[`Ballpark.Room`](Ballpark-Room) and the connection of each member in it.
+
+Everything the room decides is `Ballpark.Room`'s, which is pure; this module
+only routes. A page's message arrives as text, is decoded, and is applied to
+the room. When the room changes, every connected page is sent the room as
+its member sees it, so a hidden vote never leaves this process.
+
+**A room ends when it has been empty for 30 minutes.** Each connection is
+monitored, so a closed tab counts as gone. When the last one goes, the room
+sets a timer, and if nobody has come back when it fires, the process stops,
+and its code is free again.
+
+**A room that crashes starts again empty**, under the same code, deck and
+PM, since those are what its supervisor started it with. The pages see their
+connection close, reconnect, and join again with their tokens. The rounds
+already estimated are lost, which is why the PM's page offers the summary to
+download.
+-}
+
+import Ballpark.Deck exposing (Deck)
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
+import Ballpark.Room as Room exposing (Room)
+import Beam.Client as Client exposing (CallError)
+import Beam.Process as Process exposing (Pid)
+import Beam.Server as Server
+import Dict exposing (Dict)
+import Task exposing (Task)
+
+
+{-| How long an empty room waits for someone to come back, in milliseconds. -}
+idleTimeout : Int
+idleTimeout =
+    30 * 60 * 1000
+
+
+type alias State =
+    { room : Room
+    , sockets : Dict Int { pid : Pid, connection : Int }
+    , connections : Int
+    , emptied : Int
+    }
+
+
+type Request
+    = Join { pid : Pid, token : String, name : String, role : String }
+
+
+type Submitted
+    = Submitted { id : Int, text : String }
+
+
+type Info
+    = Gone { id : Int, connection : Int }
+    | Idle { emptied : Int }
+
+
+{-| The room with this code, made by the PM with this token. -}
+spec : { code : String, deck : Deck, pm : String } -> Server.Spec State
+spec made =
+    Server.spec
+        { init =
+            Server.init
+                (Task.succeed
+                    { room = Room.new made
+                    , sockets = Dict.empty
+                    , connections = 0
+                    , emptied = 0
+                    }
+                )
+        , handleCall = handleCall
+        }
+        |> Server.withCast handleCast
+        |> Server.withInfo handleInfo
+
+
+{-| Join the room from the WebSocket handled by `pid`. The answer is the
+member's id, which the handler passes with each message after. -}
+join : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task CallError Int
+join room who =
+    Client.call room (Join { pid = who.pid, token = who.token, name = who.name, role = Room.roleName who.role })
+
+
+{-| A message from the page of member `id`, for the room to apply. -}
+submit : Pid -> Int -> String -> Task x {}
+submit room id text =
+    Client.cast room (Submitted { id = id, text = text })
+
+
+handleCall : Request -> Server.Call State Int
+handleCall request =
+    Server.call
+        (\state ->
+            when request is
+                Join who ->
+                    let
+                        joined =
+                            Room.join
+                                { token = who.token
+                                , name = who.name
+                                , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
+                                }
+                                state.room
+
+                        connection =
+                            state.connections + 1
+
+                        next =
+                            { state
+                                | room = joined.room
+                                , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
+                                , connections = connection
+                            }
+                    in
+                    Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection })
+                        |> Task.andThen (\_ -> broadcast next)
+                        |> Task.map (\_ -> { reply = joined.id, state = next })
+        )
+
+
+handleCast : Submitted -> Server.Cast State
+handleCast (Submitted { id, text }) =
+    Server.cast
+        (\state ->
+            let
+                result =
+                    when Protocol.decodeClient text is
+                        Ok (Act action) ->
+                            Room.act id action state.room
+
+                        Ok _ ->
+                            Err "you have already joined"
+
+                        Err why ->
+                            Err ("the server did not understand: " ++ why)
+            in
+            when result is
+                Ok room ->
+                    let
+                        next =
+                            { state | room = room }
+                    in
+                    broadcast next |> Task.map (\_ -> next)
+
+                Err why ->
+                    tell id (Refused { why = why }) state
+                        |> Task.map (\_ -> state)
+        )
+
+
+handleInfo : Info -> Server.Cast State
+handleInfo info =
+    Server.castOrStop
+        (\state ->
+            when info is
+                Gone { id, connection } ->
+                    when Dict.get id state.sockets is
+                        Just socket ->
+                            if socket.connection /= connection then
+                                -- an older connection of someone who has
+                                -- since joined again
+                                Task.succeed (Server.Continue state)
+
+                            else
+                                let
+                                    next =
+                                        { state
+                                            | room = Room.leave id state.room
+                                            , sockets = Dict.remove id state.sockets
+                                        }
+                                in
+                                broadcast next
+                                    |> Task.andThen (\_ -> idleCheck next)
+                                    |> Task.map Server.Continue
+
+                        Nothing ->
+                            Task.succeed (Server.Continue state)
+
+                Idle { emptied } ->
+                    if emptied == state.emptied && Dict.isEmpty state.sockets then
+                        Task.succeed Server.Stop
+
+                    else
+                        Task.succeed (Server.Continue state)
+        )
+
+
+{-| Start the idle timer when the room has just become empty. -}
+idleCheck : State -> Task Never State
+idleCheck state =
+    if Dict.isEmpty state.sockets then
+        let
+            next =
+                { state | emptied = state.emptied + 1 }
+        in
+        Process.self
+            |> Task.andThen (\me -> Process.sendAfter idleTimeout me (Idle { emptied = next.emptied }))
+            |> Task.map (\_ -> next)
+
+    else
+        Task.succeed state
+
+
+{-| Send every connected member the room as they see it. -}
+broadcast : State -> Task Never {}
+broadcast state =
+    Dict.foldl
+        (\id socket before ->
+            before
+                |> Task.andThen (\_ -> Process.send socket.pid (Protocol.encodeServer (State (Room.viewFor id state.room))))
+        )
+        (Task.succeed {})
+        state.sockets
+
+
+tell : Int -> ServerMessage -> State -> Task Never {}
+tell id message state =
+    when Dict.get id state.sockets is
+        Just socket ->
+            Process.send socket.pid (Protocol.encodeServer message)
+
+        Nothing ->
+            Task.succeed {}

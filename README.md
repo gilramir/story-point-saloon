@@ -1,0 +1,117 @@
+# Agile Ballpark
+
+Story-point estimation for a software team, live in the browser. The PM opens
+a room and shares its link. Each engineer picks a card, and nobody sees
+anyone else's card until the last engineer has voted. Then the PM records the
+estimate the team agreed on and moves to the next story. At the end, the PM
+copies the session's summary as Markdown or downloads it as CSV.
+
+![An engineer's view while voting: their own card, and an empty slot for the engineer who hasn't voted](docs/voting.png)
+
+It is also an example of [Geng](https://geng-lang.org): one
+program whose rules are written once and compiled twice, for the BEAM (the
+server) and for JavaScript (the page).
+
+> **Geng has not had its first release yet.** Until it does, building this
+> needs a geng-lang checkout with its compiler built (see
+> [Building](#building)). After the release, the dependencies will come from
+> git by version and the installed `geng` will build it.
+
+## What it does
+
+- **Decks:** Fibonacci (0, 1, 2, 3, 5, 8, 13, 21), t-shirt sizes (XS to XXL)
+  and powers of two. Every deck also has `?` ("I can't say") and `☕` ("I need
+  a break").
+- **Roles:** the PM who made the room, engineers who vote, and observers who
+  watch.
+- **Hidden votes.** Before the reveal, the others' votes never leave the
+  server: each page is sent only whether someone has voted, never the card.
+  An engineer can change their vote until the reveal.
+- **The reveal** happens when the last connected engineer votes, or when the
+  PM presses "Reveal now", so someone who has walked away doesn't hold up the
+  room.
+- **The PM** labels each story (optional, e.g. `PROJ-142 Login page`),
+  reveals, asks for a re-vote, records the agreed estimate, and switches the
+  deck between stories.
+- **After the reveal,** everyone sees the spread (lowest to highest, in the
+  deck's order, so it works for t-shirt sizes too), how many chose each card,
+  and whether everyone agreed.
+- **The summary:** the stories estimated so far, copied as a Markdown table
+  (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
+  is left out unless the PM ticks "Include each person's vote". The Markdown
+  totals the points of the numbered decks.
+- **Reconnecting:** each browser keeps a token, so a reload or a dropped
+  connection comes back as the same person, with their vote.
+- **No accounts and no database.** A room lives in the server's memory and
+  closes 30 minutes after the last person leaves.
+
+![The PM's view after the reveal](docs/revealed.png)
+
+## How it is built
+
+```
+shared/   the rules, a Geng package for any platform: compiled into both
+          the server and the page
+server/   the BEAM application: an OTP supervision tree, a process per room,
+          and cowboy for HTTP and WebSockets
+web/      the page: a Geng browser program
+test/     the end-to-end test
+bin/      build, run and test scripts
+```
+
+**`shared/`** is pure Geng, with no effects, so its unit tests run without
+a network:
+
+- `Ballpark.Deck`: the decks.
+- `Ballpark.Room`: the room and every rule: who may do what, when the votes
+  are revealed, what is recorded. `Room.viewFor` is the only way a room is
+  sent anywhere, and it shows the card only to its voter until the reveal.
+- `Ballpark.Summary`: the tally, the Markdown and the CSV.
+- `Ballpark.Protocol`: the JSON messages between page and server. Both ends
+  are compiled from the same module, so they cannot disagree.
+
+**`server/`** is a Geng application on the BEAM:
+
+- `Ballpark.Server.Tree` is the supervision tree. It holds a registry of rooms
+  by code and a dynamic supervisor for the rooms, so codes cost no atoms.
+- `Ballpark.Server.Room` is a room's process, a `gen_server` whose callbacks
+  are Geng. It monitors each connection and stops after 30 minutes empty.
+  The decisions themselves are all `Ballpark.Room`'s.
+- `Ballpark.Server.Socket` is what the WebSocket handler calls. It makes and
+  finds rooms.
+- `src/Ext/ballpark_web.erl` holds the only Erlang, about 75 lines: cowboy's
+  routes, the WebSocket handler, and the random room codes.
+
+**`web/`** is a `Browser.element` program in Geng. `src/Ext/Page.js` holds
+the few browser features the `browser` package doesn't have yet: the page's
+address, local storage, the clipboard and file downloads.
+
+## Building
+
+You need [devbox](https://www.jetify.com/devbox), which provides Erlang/OTP
+27, rebar3 and node 22, and a geng-lang checkout at `~/prj/geng-lang`, or
+wherever `GENG_LANG` says, with its compiler built (`devbox run build` there).
+
+```sh
+devbox shell
+bin/build-web       # the page: web/out/
+bin/build-server    # the server: server/out/ballpark.otp/ (rebar3 fetches cowboy)
+bin/run             # http://localhost:8080/
+```
+
+`BALLPARK_PORT` changes the port.
+
+## Testing
+
+```sh
+bin/test            # the shared package's unit tests, on node
+bin/check           # the unit tests, both builds, and the end-to-end test
+```
+
+The end-to-end test (`test/end-to-end.mjs`) starts the server, plays a PM, two
+engineers and an observer over WebSockets, and checks, among other things,
+that a hidden vote does not appear in any text sent to anyone but its voter.
+
+## License
+
+BSD 3-Clause; see [LICENSE](LICENSE).

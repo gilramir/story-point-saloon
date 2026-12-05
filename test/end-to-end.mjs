@@ -1,0 +1,176 @@
+// The whole program, end to end: a server started by bin/check, and pages
+// played by WebSockets, as the browser's would be. It checks what the unit
+// tests cannot: the BEAM's processes, the Erlang glue, and that what goes
+// over the wire is what each person may see.
+//
+//   node test/end-to-end.mjs PORT
+
+import assert from "node:assert/strict";
+
+const port = process.argv[2] || "8080";
+const base = `http://localhost:${port}`;
+const wsUrl = `ws://localhost:${port}/ws`;
+let failures = 0;
+let passed = 0;
+
+async function check(name, body) {
+  try {
+    await body();
+    passed++;
+    console.log(`ok    ${name}`);
+  } catch (e) {
+    failures++;
+    console.log(`FAIL  ${name}\n      ${e.message.split("\n").join("\n      ")}`);
+  }
+}
+
+// A page: its socket, every text it was sent, and the messages not yet
+// waited for, so that a message that came before the test asked for it is
+// still found.
+function page(hello) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(wsUrl);
+    const p = { socket, texts: [], inbox: [], waiter: null, closed: null };
+    socket.onopen = () => {
+      socket.send(JSON.stringify(hello));
+      resolve(p);
+    };
+    socket.onerror = () => reject(new Error("socket error"));
+    socket.onmessage = (e) => {
+      p.texts.push(e.data);
+      p.inbox.push(JSON.parse(e.data));
+      if (p.waiter) p.waiter();
+    };
+    socket.onclose = (e) => {
+      p.closed = { code: e.code, reason: e.reason };
+      if (p.waiter) p.waiter();
+    };
+  });
+}
+
+// The first message in the page's inbox that passes the test, waiting for
+// it if need be; it and every message before it are taken out.
+function next(p, test, what) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { p.waiter = null; reject(new Error(`timed out waiting for ${what}`)); }, 3000);
+    const look = () => {
+      const i = p.inbox.findIndex(test);
+      if (i >= 0) {
+        const found = p.inbox[i];
+        p.inbox.splice(0, i + 1);
+        clearTimeout(timer);
+        p.waiter = null;
+        resolve(found);
+      } else if (p.closed) {
+        clearTimeout(timer);
+        p.waiter = null;
+        reject(new Error(`closed ${p.closed.code} ${p.closed.reason} waiting for ${what}`));
+      }
+    };
+    p.waiter = look;
+    look();
+  });
+}
+
+function closed(p) {
+  return new Promise((resolve, reject) => {
+    if (p.closed) return resolve(p.closed);
+    const timer = setTimeout(() => reject(new Error("not closed")), 3000);
+    p.socket.addEventListener("close", (e) => { clearTimeout(timer); resolve({ code: e.code, reason: e.reason }); });
+  });
+}
+
+const send = (p, msg) => p.socket.send(JSON.stringify(msg));
+const state = (test) => (m) => m.type === "state" && test(m.room);
+const named = (room, name) => room.members.find((m) => m.name === name);
+
+await check("the server serves the page and its program", async () => {
+  const html = await (await fetch(base + "/")).text();
+  assert.match(html, /<script src="main.js"><\/script>/);
+  const js = await fetch(base + "/main.js");
+  assert.equal(js.status, 200);
+});
+
+const pm = await page({ type: "create", token: "e2e-pat", name: "Pat", deck: "fibonacci" });
+const made = await next(pm, state((r) => r.code.length === 6), "the new room");
+const code = made.room.code;
+
+await check("a new room has a six-character code and its maker as PM", async () => {
+  assert.match(code, /^[A-HJKMNP-Z2-9]{6}$/);
+  assert.deepEqual(made.room.members.map((m) => [m.name, m.role]), [["Pat", "pm"]]);
+});
+
+const ann = await page({ type: "join", code: code.toLowerCase(), token: "e2e-ann", name: "Ann", role: "engineer" });
+const annIn = await next(ann, state((r) => true), "Ann's room");
+const bo = await page({ type: "join", code, token: "e2e-bo", name: "Bo", role: "engineer" });
+await next(bo, state((r) => true), "Bo's room");
+const oz = await page({ type: "join", code, token: "e2e-oz", name: "Oz", role: "observer" });
+const four = await next(pm, state((r) => r.members.length === 4), "four in the room");
+
+await check("joining by code ignores its case, and everyone sees everyone", async () => {
+  assert.equal(annIn.room.code, code);
+  assert.deepEqual(four.room.members.map((m) => [m.name, m.role]), [["Pat", "pm"], ["Ann", "engineer"], ["Bo", "engineer"], ["Oz", "observer"]]);
+});
+
+await check("a hidden vote reaches only its voter", async () => {
+  send(ann, { type: "vote", card: "21" });
+  const own = await next(ann, state((r) => named(r, "Ann").voted), "Ann's vote");
+  assert.equal(named(own.room, "Ann").card, "21");
+  for (const p of [pm, bo, oz]) {
+    const seen = await next(p, state((r) => named(r, "Ann").voted), "Ann voted");
+    assert.equal(named(seen.room, "Ann").card, undefined);
+    const leaked = p.texts.find((t) => t.includes('"21"'));
+    assert.equal(leaked, undefined, "the card is in a text this page was sent");
+  }
+});
+
+await check("only the PM reveals", async () => {
+  send(ann, { type: "reveal" });
+  const refused = await next(ann, (m) => m.type === "refused", "a refusal");
+  assert.equal(refused.why, "only the PM can do that");
+});
+
+await check("the last engineer's vote reveals every card to everyone", async () => {
+  send(bo, { type: "vote", card: "8" });
+  for (const p of [pm, ann, bo, oz]) {
+    const seen = await next(p, state((r) => r.revealed), "the reveal");
+    assert.deepEqual([named(seen.room, "Ann").card, named(seen.room, "Bo").card], ["21", "8"]);
+  }
+});
+
+await check("the PM records the estimate and the next story starts", async () => {
+  send(pm, { type: "accept", estimate: "13" });
+  const seen = await next(pm, state((r) => r.round === 2), "round 2");
+  assert.equal(seen.room.revealed, false);
+  assert.deepEqual(seen.room.history, [
+    { number: 1, label: "", deck: "fibonacci", agreed: "13", votes: [{ name: "Ann", card: "21" }, { name: "Bo", card: "8" }] },
+  ]);
+});
+
+await check("someone who reconnects is the same person", async () => {
+  ann.socket.close();
+  await next(pm, state((r) => !named(r, "Ann").connected), "Ann away");
+  const again = await page({ type: "join", code, token: "e2e-ann", name: "Ann", role: "observer" });
+  const seen = await next(again, state((r) => true), "Ann back");
+  assert.equal(seen.room.you, named(made.room, "Pat").id + 1);
+  assert.equal(named(seen.room, "Ann").role, "engineer");
+  assert.equal(named(seen.room, "Ann").connected, true);
+  again.socket.close();
+});
+
+await check("a room that does not exist closes the connection with why", async () => {
+  const lost = await page({ type: "join", code: "ZZZZZZ", token: "e2e-x", name: "X", role: "engineer" });
+  const c = await closed(lost);
+  assert.equal(c.code, 4404);
+  assert.match(c.reason, /There is no room ZZZZZZ/);
+});
+
+await check("a name that is empty is refused", async () => {
+  const blank = await page({ type: "create", token: "e2e-y", name: "   ", deck: "tshirt" });
+  const c = await closed(blank);
+  assert.deepEqual(c, { code: 4400, reason: "enter your name" });
+});
+
+for (const p of [pm, bo, oz]) p.socket.close();
+console.log(`\n${passed} passed, ${failures} failed`);
+process.exit(failures === 0 ? 0 : 1);

@@ -1,0 +1,83 @@
+module ProtocolTests exposing (suite)
+
+import Ballpark.Deck exposing (Deck(..))
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
+import Ballpark.Room as Room exposing (Action(..), Role(..))
+import Expect
+import Fixture exposing (crew, done)
+import Task
+import Test.Runner.UnitNode as U
+
+
+clientMessages : Array ClientMessage
+clientMessages =
+    [ Create { token = "t", name = "Pat \"the PM\"", deck = TShirt }
+    , Join { code = "ABC234", token = "t2", name = "Ann", role = Observer }
+    , Act (Vote { card = "☕" })
+    , Act Withdraw
+    , Act Reveal
+    , Act Revote
+    , Act (Accept { estimate = "13" })
+    , Act (SetLabel { label = "PROJ-9" })
+    , Act (SwitchDeck { deck = PowersOfTwo })
+    ]
+
+
+suite : U.Suite
+suite =
+    Fixture.plainSuite "Protocol"
+        [ U.test "every page message comes back as itself" <| \_ ->
+            Task.succeed
+                (Expect.equal (Array.map Ok clientMessages)
+                    (Array.map (\m -> Protocol.decodeClient (Protocol.encodeClient m)) clientMessages)
+                )
+        , U.test "the room comes back as itself, as each member sees it" <| \_ ->
+            let
+                room =
+                    done
+                        [ { by = 2, action = Vote { card = "5" } }
+                        , { by = 3, action = Vote { card = "8" } }
+                        , { by = 1, action = Accept { estimate = "8" } }
+                        , { by = 2, action = Vote { card = "21" } }
+                        ]
+                        crew
+                        |> Result.withDefault crew
+
+                views =
+                    Array.map (\you -> State (Room.viewFor you room)) [ 1, 2, 3, 4 ]
+            in
+            Task.succeed
+                (Expect.equal (Array.map Ok views)
+                    (Array.map (\m -> Protocol.decodeServer (Protocol.encodeServer m)) views)
+                )
+        , U.test "a hidden vote is not in the text sent to the others" <| \_ ->
+            let
+                room =
+                    done [ { by = 2, action = Vote { card = "21" } } ] crew
+                        |> Result.withDefault crew
+
+                sent you =
+                    Protocol.encodeServer (State (Room.viewFor you room))
+            in
+            Task.succeed
+                (Expect.equal [ False, True, False, False ]
+                    (Array.map (\you -> String.contains "\"21\"" (sent you)) [ 1, 2, 3, 4 ])
+                )
+        , U.test "a refusal comes back as itself" <| \_ ->
+            Task.succeed
+                (Expect.equal (Ok (Refused { why = "only the PM can do that" }))
+                    (Protocol.decodeServer (Protocol.encodeServer (Refused { why = "only the PM can do that" })))
+                )
+        , U.test "a message that is not one says why" <| \_ ->
+            Task.succeed
+                (Expect.equal [ True, True ]
+                    [ Protocol.decodeClient "{\"type\":\"shout\"}" |> Result.map (\_ -> False) |> Result.withDefault True
+                    , Protocol.decodeClient "{\"type\":\"deck\",\"deck\":\"tarot\"}" |> Result.map (\_ -> False) |> Result.withDefault True
+                    ]
+                )
+        , U.test "names are trimmed and 1 to 40 characters" <| \_ ->
+            Task.succeed
+                (Expect.equal [ Ok "Ann", Err "enter your name", Err "a name is at most 40 characters" ]
+                    [ Protocol.cleanName "  Ann ", Protocol.cleanName "   ", Protocol.cleanName (String.repeat 41 "a") ]
+                )
+        ]

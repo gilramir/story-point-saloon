@@ -1,0 +1,26 @@
+module Ballpark.Server.Tree exposing (supervisor)
+
+{-| The server's supervision tree, which the application starts
+(`geng.toml`'s `supervisor`): the rooms, each a process started when its PM
+makes it, and the web server.
+
+A room is named by its code in the registry `rooms-by-code`, so making rooms
+costs no atoms. The registry goes first in a `restForOne` tree: a registry
+that restarted would have forgotten every room, so the rooms restart after it.
+-}
+
+import Ballpark.Server.Web as Web
+import Beam.Supervisor as Supervisor exposing (Supervisor)
+
+
+supervisor : Supervisor
+supervisor =
+    Supervisor.oneForOne
+        [ Supervisor.tree "rooms-tree"
+            (Supervisor.restForOne
+                [ Supervisor.registry "rooms-by-code"
+                , Supervisor.dynamic "rooms"
+                ]
+            )
+        , Supervisor.worker "web" Web.run
+        ]

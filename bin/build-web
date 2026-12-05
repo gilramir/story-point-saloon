@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Build the page: web/out/ holds index.html and main.js, which the server
+# serves.
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+cd "$root/web"
+mkdir -p out
+geng make Main --output=out/main.js
+cp static/index.html out/

@@ -1,0 +1,137 @@
+module Ballpark.Deck exposing
+    ( Deck(..)
+    , all
+    , cards
+    , coffee
+    , estimates
+    , fromName
+    , isCard
+    , name
+    , points
+    , rank
+    , title
+    , unsure
+    )
+
+{-| The decks a room can vote with.
+
+Every deck is a list of estimates in increasing order, followed by two cards
+that are not estimates: `?` (I can't say) and `☕` (I need a break). The order
+is what a summary's spread is measured in, so t-shirt sizes have a lowest and
+a highest just as numbers do. No deck has an average: the cards are buckets,
+not measurements.
+
+@docs Deck, all, name, fromName, title
+@docs cards, estimates, unsure, coffee, isCard, rank, points
+
+-}
+
+
+{-| A deck of cards. -}
+type Deck
+    = Fibonacci
+    | TShirt
+    | PowersOfTwo
+
+
+{-| Every deck, in the order a room offers them. -}
+all : Array Deck
+all =
+    [ Fibonacci, TShirt, PowersOfTwo ]
+
+
+{-| The deck's name on the wire. -}
+name : Deck -> String
+name deck =
+    when deck is
+        Fibonacci ->
+            "fibonacci"
+
+        TShirt ->
+            "tshirt"
+
+        PowersOfTwo ->
+            "powers"
+
+
+{-| The deck a name on the wire stands for. -}
+fromName : String -> Maybe Deck
+fromName wire =
+    Array.findFirst (\deck -> name deck == wire) all
+        |> Maybe.map .value
+
+
+{-| The deck's name for people. -}
+title : Deck -> String
+title deck =
+    when deck is
+        Fibonacci ->
+            "Fibonacci"
+
+        TShirt ->
+            "T-shirt sizes"
+
+        PowersOfTwo ->
+            "Powers of two"
+
+
+{-| The cards that are estimates, lowest first. -}
+estimates : Deck -> Array String
+estimates deck =
+    when deck is
+        Fibonacci ->
+            [ "0", "1", "2", "3", "5", "8", "13", "21" ]
+
+        TShirt ->
+            [ "XS", "S", "M", "L", "XL", "XXL" ]
+
+        PowersOfTwo ->
+            [ "1", "2", "4", "8", "16", "32" ]
+
+
+{-| The card for "I can't say". -}
+unsure : String
+unsure =
+    "?"
+
+
+{-| The card for "I need a break". -}
+coffee : String
+coffee =
+    "☕"
+
+
+{-| Every card of the deck: its estimates, then `?` and `☕`. -}
+cards : Deck -> Array String
+cards deck =
+    estimates deck ++ [ unsure, coffee ]
+
+
+{-| Whether the card is one of the deck's. -}
+isCard : Deck -> String -> Bool
+isCard deck card =
+    Array.member card (cards deck)
+
+
+{-| The card as a number of points, for a deck of numbers; nothing for a
+t-shirt size, `?` or `☕`. -}
+points : Deck -> String -> Maybe Int
+points deck card =
+    when deck is
+        TShirt ->
+            Nothing
+
+        _ ->
+            if Array.member card (estimates deck) then
+                String.toInt card
+
+            else
+                Nothing
+
+
+{-| Where an estimate stands in the deck, 0 for the lowest; nothing for `?`,
+`☕` or a card the deck does not have. -}
+rank : Deck -> String -> Maybe Int
+rank deck card =
+    Array.findFirst (\c -> c == card) (estimates deck)
+        |> Maybe.map .index

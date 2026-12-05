@@ -1,0 +1,14 @@
+[application]
+geng = "0.6.0 <= v < 0.7.0"
+runtime = "browser"
+source-directories = ["src"]
+
+[dependencies]
+"github.com/geng-language/browser" = "0.1.0 <= v < 0.2.0"
+"github.com/gilramir/agile-ballpark/shared" = "0.1.0 <= v < 0.2.0"
+
+# Until Geng's first release, `browser` is a geng-lang checkout's working
+# tree (~/prj/geng-lang); afterwards it comes from git by version.
+[sources]
+"github.com/geng-language/browser" = { path = "/home/gram/prj/geng-lang/packages/browser" }
+"github.com/gilramir/agile-ballpark/shared" = { path = "../shared" }

@@ -1,0 +1,864 @@
+module Main exposing (main)
+
+{-| The page: a lobby to make or join a room, then the room.
+
+The page holds no rules of its own. What a room allows is decided by the
+server, with the same `Ballpark.Room` this page is compiled with, and the
+page shows what the server sends: the room as its member may see it. The
+summary the PM copies or downloads is made here, by `Ballpark.Summary`, from
+the rounds the server sent.
+-}
+
+import Ballpark.Deck as Deck exposing (Deck(..))
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
+import Ballpark.Room as Room exposing (Action(..), MemberView, Phase(..), Role(..), Shown(..), View)
+import Ballpark.Summary as Summary
+import Browser
+import Command exposing (Command, Listener)
+import Html exposing (Html)
+import Html.Attributes as A
+import Html.Events as E
+import Process
+import Task exposing (Task)
+import WebSocket exposing (WebSocket)
+
+
+main : Task Never {}
+main =
+    Browser.element
+        { node = "app"
+        , init = { model = initial, command = Command.perform start }
+        , update = update
+        , view = view
+        }
+
+
+-- MODEL
+
+
+type alias Model =
+    { token : String
+    , name : String
+    , code : String
+    , role : Role
+    , deck : Deck
+    , screen : Screen
+    , note : Maybe String
+    , withVotes : Bool
+    }
+
+
+{-| Where the page is. `hello` is the message that (re)joins the room: the
+lobby's choice at first, and once in, a `Join` of that room by code. -}
+type Screen
+    = Starting
+    | Lobby { error : Maybe String }
+    | Connecting { hello : ClientMessage }
+    | Connected { socket : WebSocket, hello : ClientMessage }
+    | InRoom { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
+    | Lost { why : String, hello : ClientMessage }
+
+
+initial : Model
+initial =
+    { token = ""
+    , name = ""
+    , code = ""
+    , role = Engineer
+    , deck = Fibonacci
+    , screen = Starting
+    , note = Nothing
+    , withVotes = False
+    }
+
+
+type Msg
+    = Started { room : String, token : String, name : String }
+    | NameChanged String
+    | CodeChanged String
+    | RolePicked Role
+    | DeckPicked Deck
+    | CreateRoom
+    | JoinRoom
+    | Listening Listener
+    | Opened WebSocket
+    | Received String
+    | Closed WebSocket.Close
+    | Reconnect
+    | Do Action
+    | LabelChanged String
+    | EstimatePicked String
+    | VotesToggled Bool
+    | CopySummary
+    | DownloadCsv
+    | CopyInvite
+    | Noted String
+    | Ignored
+
+
+start : Task Never Msg
+start =
+    roomInAddress
+        |> Task.andThen
+            (\room ->
+                browserToken
+                    |> Task.andThen
+                        (\t ->
+                            savedName |> Task.map (\name -> Started { room = room, token = t, name = name })
+                        )
+            )
+
+
+-- UPDATE
+
+
+update : Msg -> Model -> { model : Model, command : Command Msg }
+update msg model =
+    when msg is
+        Started { room, token, name } ->
+            { model = { model | token = token, name = name, code = room, screen = Lobby { error = Nothing } }
+            , command = Command.none
+            }
+
+        NameChanged name ->
+            just { model | name = name }
+
+        CodeChanged code ->
+            just { model | code = code }
+
+        RolePicked role ->
+            just { model | role = role }
+
+        DeckPicked deck ->
+            just { model | deck = deck }
+
+        CreateRoom ->
+            withName model (\name -> Create { token = model.token, name = name, deck = model.deck })
+
+        JoinRoom ->
+            if Protocol.cleanCode model.code == "" then
+                just { model | screen = Lobby { error = Just "enter the room's code" } }
+
+            else
+                withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, name = name, role = model.role })
+
+        Listening _ ->
+            just model
+
+        Opened socket ->
+            when model.screen is
+                Connecting { hello } ->
+                    { model = { model | screen = Connected { socket = socket, hello = hello } }
+                    , command = send socket hello
+                    }
+
+                _ ->
+                    just model
+
+        Received text ->
+            received text model
+
+        Closed close ->
+            closed close model
+
+        Reconnect ->
+            when model.screen is
+                Lost { hello } ->
+                    connect hello model
+
+                _ ->
+                    just model
+
+        Do action ->
+            when model.screen is
+                InRoom r ->
+                    { model = { model | note = Nothing }, command = send r.socket (Act action) }
+
+                _ ->
+                    just model
+
+        LabelChanged label ->
+            inRoom model (\r -> { r | label = label })
+
+        EstimatePicked estimate ->
+            inRoom model (\r -> { r | estimate = estimate })
+
+        VotesToggled on ->
+            just { model | withVotes = on }
+
+        CopySummary ->
+            withRoom model
+                (\r ->
+                    copy (Summary.markdown { withVotes = model.withVotes } r.room.code r.room.history)
+                        |> Task.map (copied "Copied the summary. Paste it into your ticket, wiki or chat.")
+                )
+
+        DownloadCsv ->
+            withRoom model
+                (\r ->
+                    download ("agile-ballpark-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv { withVotes = model.withVotes } r.room.history)
+                        |> Task.map (\_ -> Ignored)
+                )
+
+        CopyInvite ->
+            withRoom model
+                (\r ->
+                    inviteLink r.room.code
+                        |> Task.andThen copy
+                        |> Task.map (copied "Copied the invitation link.")
+                )
+
+        Noted note ->
+            just { model | note = Just note }
+
+        Ignored ->
+            just model
+
+
+just : Model -> { model : Model, command : Command Msg }
+just model =
+    { model = model, command = Command.none }
+
+
+copied : String -> Bool -> Msg
+copied note ok =
+    if ok then
+        Noted note
+
+    else
+        Noted "The browser would not copy. Select the text and copy it yourself."
+
+
+withName : Model -> (String -> ClientMessage) -> { model : Model, command : Command Msg }
+withName model hello =
+    when Protocol.cleanName model.name is
+        Err why ->
+            just { model | screen = Lobby { error = Just why } }
+
+        Ok name ->
+            connect (hello name) { model | name = name }
+
+
+connect : ClientMessage -> Model -> { model : Model, command : Command Msg }
+connect hello model =
+    { model = { model | screen = Connecting { hello = hello }, note = Nothing }
+    , command =
+        Command.batch
+            [ Command.perform (saveName model.name |> Task.map (\_ -> Ignored))
+            , Command.listen
+                (\source ->
+                    socketUrl
+                        |> Task.andThen
+                            (\url ->
+                                WebSocket.connect url
+                                    { onOpen = Opened
+                                    , onMessage = Received
+                                    , onClose = Closed
+                                    }
+                                    source
+                            )
+                )
+                Listening
+            ]
+    }
+
+
+send : WebSocket -> ClientMessage -> Command Msg
+send socket message =
+    Command.perform (WebSocket.send socket (Protocol.encodeClient message) |> Task.map (\_ -> Ignored))
+
+
+inRoom : Model -> (InRoomState -> InRoomState) -> { model : Model, command : Command Msg }
+inRoom model change =
+    when model.screen is
+        InRoom r ->
+            just { model | screen = InRoom (change r) }
+
+        _ ->
+            just model
+
+
+type alias InRoomState =
+    { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
+
+
+withRoom : Model -> (InRoomState -> Task Never Msg) -> { model : Model, command : Command Msg }
+withRoom model task =
+    when model.screen is
+        InRoom r ->
+            { model = model, command = Command.perform (task r) }
+
+        _ ->
+            just model
+
+
+received : String -> Model -> { model : Model, command : Command Msg }
+received text model =
+    when Protocol.decodeServer text is
+        Ok (State room) ->
+            let
+                me =
+                    member room.you room
+
+                hello =
+                    Join
+                        { code = room.code
+                        , token = model.token
+                        , name = model.name
+                        , role = me |> Maybe.map .role |> Maybe.withDefault model.role
+                        }
+
+                fresh socket =
+                    { socket = socket, hello = hello, room = room, label = room.label, estimate = suggested room }
+            in
+            when model.screen is
+                Connected { socket } ->
+                    { model = { model | code = room.code, screen = InRoom (fresh socket) }
+                    , command = Command.perform (showRoom room.code |> Task.map (\_ -> Ignored))
+                    }
+
+                InRoom r ->
+                    let
+                        label =
+                            if room.label /= r.room.label || room.round /= r.room.round then
+                                room.label
+
+                            else
+                                r.label
+
+                        estimate =
+                            if room.phase == Revealed && r.room.phase == Revealed && room.round == r.room.round then
+                                r.estimate
+
+                            else
+                                suggested room
+                    in
+                    just { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
+
+                _ ->
+                    just model
+
+        Ok (Refused { why }) ->
+            just { model | note = Just (capitalize why ++ ".") }
+
+        Err why ->
+            just { model | note = Just ("The server sent something this page does not understand: " ++ why) }
+
+
+{-| The estimate to offer the PM: what most voted for, or the deck's lowest. -}
+suggested : View -> String
+suggested room =
+    (Summary.tally room.deck (revealedCards room)).suggestion
+        |> Maybe.withDefault (Deck.estimates room.deck |> Array.first |> Maybe.withDefault "")
+
+
+revealedCards : View -> Array String
+revealedCards room =
+    Array.mapAndKeepJust
+        (\m ->
+            when m.vote is
+                Card c ->
+                    Just c
+
+                _ ->
+                    Nothing
+        )
+        room.members
+
+
+closed : WebSocket.Close -> Model -> { model : Model, command : Command Msg }
+closed close model =
+    let
+        why =
+            if close.reason == "" then
+                "The connection to the server closed."
+
+            else
+                capitalize close.reason
+    in
+    when model.screen is
+        InRoom r ->
+            lost why r.hello (close.code == 1012) model
+
+        Connected { hello } ->
+            refusedOrLost close why hello model
+
+        Connecting { hello } ->
+            refusedOrLost close why hello model
+
+        _ ->
+            just model
+
+
+refusedOrLost : WebSocket.Close -> String -> ClientMessage -> Model -> { model : Model, command : Command Msg }
+refusedOrLost close why hello model =
+    if close.code >= 4000 then
+        just { model | screen = Lobby { error = Just why } }
+
+    else
+        lost why hello False model
+
+
+{-| The connection is gone. A room that restarted is joined again by itself,
+after a moment; otherwise the page offers to. -}
+lost : String -> ClientMessage -> Bool -> Model -> { model : Model, command : Command Msg }
+lost why hello retry model =
+    { model = { model | screen = Lost { why = why, hello = hello } }
+    , command =
+        if retry then
+            Command.perform (Process.sleep 1500 |> Task.map (\_ -> Reconnect))
+
+        else
+            Command.none
+    }
+
+
+capitalize : String -> String
+capitalize text =
+    String.toUpper (String.takeFirst 1 text) ++ String.dropFirst 1 text
+
+
+member : Int -> View -> Maybe MemberView
+member id room =
+    Array.findFirst (\m -> m.id == id) room.members |> Maybe.map .value
+
+
+-- VIEW
+
+
+view : Model -> Html Msg
+view model =
+    Html.div [ A.class "page" ]
+        [ Html.header [ A.class "top" ]
+            [ Html.h1 [] [ Html.text "Agile Ballpark" ]
+            , when model.screen is
+                InRoom r ->
+                    Html.div [ A.class "room-code" ]
+                        [ Html.span [] [ Html.text "Room " ]
+                        , Html.strong [] [ Html.text r.room.code ]
+                        , Html.button [ A.class "quiet", E.onClick CopyInvite ] [ Html.text "Copy invite link" ]
+                        ]
+
+                _ ->
+                    Html.text ""
+            ]
+        , when model.note is
+            Just note ->
+                Html.p [ A.class "note" ] [ Html.text note ]
+
+            Nothing ->
+                Html.text ""
+        , when model.screen is
+            Starting ->
+                Html.text ""
+
+            Lobby { error } ->
+                lobby error model
+
+            Connecting _ ->
+                Html.p [ A.class "status" ] [ Html.text "Connecting…" ]
+
+            Connected _ ->
+                Html.p [ A.class "status" ] [ Html.text "Joining…" ]
+
+            InRoom r ->
+                roomView model r
+
+            Lost { why } ->
+                Html.div [ A.class "panel" ]
+                    [ Html.p [] [ Html.text why ]
+                    , Html.button [ E.onClick Reconnect ] [ Html.text "Reconnect" ]
+                    ]
+        , Html.footer [] [ Html.text "Written in Geng: one set of rules, compiled for the BEAM and for the browser." ]
+        ]
+
+
+lobby : Maybe String -> Model -> Html Msg
+lobby error model =
+    Html.div [ A.class "lobby" ]
+        [ Html.p [ A.class "lead" ] [ Html.text "Estimate stories together. Everyone picks a card; nobody sees the others until the last engineer has voted." ]
+        , Html.label [ A.class "field" ]
+            [ Html.span [] [ Html.text "Your name" ]
+            , Html.input [ A.value model.name, A.placeholder "e.g. Ann", E.onInput NameChanged, A.autofocus True ] []
+            ]
+        , when error is
+            Just why ->
+                Html.p [ A.class "error" ] [ Html.text (capitalize why) ]
+
+            Nothing ->
+                Html.text ""
+        , Html.div [ A.class "choices" ]
+            [ Html.section [ A.class "panel" ]
+                [ Html.h2 [] [ Html.text "Join a room" ]
+                , Html.label [ A.class "field" ]
+                    [ Html.span [] [ Html.text "Room code" ]
+                    , Html.input [ A.value model.code, A.placeholder "K7MX3Q", E.onInput CodeChanged ] []
+                    ]
+                , picker "As"
+                    [ { label = "Engineer", chosen = model.role == Engineer, msg = RolePicked Engineer }
+                    , { label = "Observer", chosen = model.role == Observer, msg = RolePicked Observer }
+                    ]
+                , Html.button [ E.onClick JoinRoom ] [ Html.text "Join" ]
+                ]
+            , Html.section [ A.class "panel" ]
+                [ Html.h2 [] [ Html.text "Start a room" ]
+                , Html.p [ A.class "hint" ] [ Html.text "You'll be its PM: you set the stories, reveal, and record the estimates." ]
+                , picker "Deck"
+                    (Array.map (\deck -> { label = Deck.title deck, chosen = model.deck == deck, msg = DeckPicked deck }) Deck.all)
+                , Html.p [ A.class "deck-preview" ] [ Html.text (String.join " " (Deck.cards model.deck)) ]
+                , Html.button [ E.onClick CreateRoom ] [ Html.text "Start" ]
+                ]
+            ]
+        ]
+
+
+picker : String -> Array { label : String, chosen : Bool, msg : Msg } -> Html Msg
+picker title options =
+    Html.div [ A.class "picker" ]
+        [ Html.span [] [ Html.text title ]
+        , Html.div [ A.class "options" ]
+            (Array.map
+                (\o ->
+                    Html.button
+                        [ A.classList [ { name = "option", on = True }, { name = "chosen", on = o.chosen } ]
+                        , E.onClick o.msg
+                        ]
+                        [ Html.text o.label ]
+                )
+                options
+            )
+        ]
+
+
+roomView : Model -> InRoomState -> Html Msg
+roomView model r =
+    let
+        room =
+            r.room
+
+        me =
+            member room.you room
+
+        myRole =
+            me |> Maybe.map .role |> Maybe.withDefault Observer
+    in
+    Html.div [ A.class "room" ]
+        [ storyView myRole r
+        , Html.div [ A.class "table" ] (Array.map (seat room) room.members)
+        , if room.phase == Revealed then
+            tallyView room
+
+          else
+            Html.p [ A.class "status" ] [ Html.text (waitingText room) ]
+        , if myRole == Engineer then
+            hand room me
+
+          else
+            Html.text ""
+        , if myRole == Pm then
+            pmControls r
+
+          else
+            Html.text ""
+        , historyView model room
+        ]
+
+
+storyView : Role -> InRoomState -> Html Msg
+storyView role r =
+    let
+        round =
+            "Story " ++ String.fromInt r.room.round
+    in
+    Html.div [ A.class "story" ]
+        (if role == Pm then
+            [ Html.label [ A.class "field" ]
+                [ Html.span [] [ Html.text round ]
+                , Html.input
+                    [ A.value r.label
+                    , A.placeholder "PROJ-142 Login page (optional)"
+                    , E.onInput LabelChanged
+                    , E.onBlur (Do (SetLabel { label = r.label }))
+                    ]
+                    []
+                ]
+            ]
+
+         else
+            [ Html.span [ A.class "round" ] [ Html.text round ]
+            , Html.h2 []
+                [ Html.text
+                    (if r.room.label == "" then
+                        "Untitled story"
+
+                     else
+                        r.room.label
+                    )
+                ]
+            ]
+        )
+
+
+waitingText : View -> String
+waitingText room =
+    let
+        engineers =
+            Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
+
+        voted =
+            Array.keepIf (\m -> m.vote /= NotVoted) engineers
+    in
+    if Array.isEmpty engineers then
+        "Waiting for engineers to join. Share the invite link."
+
+    else
+        String.fromInt (Array.length voted) ++ " of " ++ String.fromInt (Array.length engineers) ++ " engineers have voted."
+
+
+seat : View -> MemberView -> Html Msg
+seat room m =
+    Html.div
+        [ A.classList
+            [ { name = "seat", on = True }
+            , { name = "away", on = not m.connected }
+            , { name = "me", on = m.id == room.you }
+            ]
+        ]
+        [ when m.role is
+            Engineer ->
+                when m.vote is
+                    NotVoted ->
+                        Html.div [ A.class "card empty" ] []
+
+                    Voted ->
+                        Html.div [ A.class "card back" ] []
+
+                    Card c ->
+                        Html.div [ A.class "card face" ] [ Html.text c ]
+
+            _ ->
+                Html.div [ A.class "card none" ] []
+        , Html.div [ A.class "who" ] [ Html.text m.name ]
+        , Html.div [ A.class "role" ]
+            [ Html.text
+                (when m.role is
+                    Pm ->
+                        "PM"
+
+                    Engineer ->
+                        if m.connected then
+                            "Engineer"
+
+                        else
+                            "Engineer, away"
+
+                    Observer ->
+                        "Observer"
+                )
+            ]
+        ]
+
+
+tallyView : View -> Html Msg
+tallyView room =
+    let
+        counted =
+            Summary.tally room.deck (revealedCards room)
+
+        most =
+            Array.foldl (\c m -> max c.count m) 1 counted.counts
+    in
+    Html.div [ A.class "tally" ]
+        [ Html.p [ A.class "verdict" ]
+            [ Html.text
+                (if counted.consensus then
+                    "Everyone agrees: " ++ Summary.spread counted
+
+                 else
+                    "Spread: " ++ Summary.spread counted
+                )
+            ]
+        , Html.div [ A.class "bars" ]
+            (Array.map
+                (\c ->
+                    Html.div [ A.class "bar" ]
+                        [ Html.span [ A.class "bar-card" ] [ Html.text c.card ]
+                        , Html.span [ A.class "bar-fill", A.style "width" (String.fromInt (c.count * 100 // most) ++ "%") ] []
+                        , Html.span [ A.class "bar-count" ] [ Html.text (String.fromInt c.count) ]
+                        ]
+                )
+                counted.counts
+            )
+        ]
+
+
+hand : View -> Maybe MemberView -> Html Msg
+hand room me =
+    let
+        mine =
+            when me |> Maybe.map .vote is
+                Just (Card c) ->
+                    c
+
+                _ ->
+                    ""
+
+        revealed =
+            room.phase == Revealed
+    in
+    Html.div [ A.class "hand" ]
+        (Array.map
+            (\card ->
+                Html.button
+                    [ A.classList [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
+                    , A.disabled revealed
+                    , E.onClick
+                        (if card == mine then
+                            Do Withdraw
+
+                         else
+                            Do (Vote { card = card })
+                        )
+                    ]
+                    [ Html.text card ]
+            )
+            (Deck.cards room.deck)
+        )
+
+
+pmControls : InRoomState -> Html Msg
+pmControls r =
+    let
+        room =
+            r.room
+
+        anyVotes =
+            Array.any (\m -> m.vote /= NotVoted) room.members
+    in
+    Html.div [ A.class "panel controls" ]
+        (if room.phase == Revealed then
+            [ Html.h2 [] [ Html.text "Record the estimate" ]
+            , Html.div [ A.class "options" ]
+                (Array.map
+                    (\e ->
+                        Html.button
+                            [ A.classList [ { name = "option", on = True }, { name = "chosen", on = e == r.estimate } ]
+                            , E.onClick (EstimatePicked e)
+                            ]
+                            [ Html.text e ]
+                    )
+                    (Deck.estimates room.deck)
+                )
+            , Html.div [ A.class "actions" ]
+                [ Html.button [ E.onClick (Do (Accept { estimate = r.estimate })) ] [ Html.text ("Record " ++ r.estimate ++ " and go to the next story") ]
+                , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text "Vote again" ]
+                ]
+            ]
+
+         else
+            [ Html.div [ A.class "actions" ]
+                [ Html.button [ E.onClick (Do Reveal) ] [ Html.text "Reveal now" ]
+                , Html.button [ A.class "quiet", A.disabled (not anyVotes), E.onClick (Do Revote) ] [ Html.text "Clear the votes" ]
+                ]
+            , picker "Deck"
+                (Array.map
+                    (\deck -> { label = Deck.title deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
+                    Deck.all
+                )
+            , if anyVotes then
+                Html.p [ A.class "hint" ] [ Html.text "The deck can change before anyone votes." ]
+
+              else
+                Html.text ""
+            ]
+        )
+
+
+historyView : Model -> View -> Html Msg
+historyView model room =
+    Html.section [ A.class "panel history" ]
+        [ Html.h2 [] [ Html.text "Estimated so far" ]
+        , if Array.isEmpty room.history then
+            Html.p [ A.class "hint" ] [ Html.text "Nothing yet. The PM records each story's estimate after the reveal." ]
+
+          else
+            Html.table []
+                [ Html.thead [] [ Html.tr [] [ th "#", th "Story", th "Estimate", th "Votes" ] ]
+                , Html.tbody []
+                    (Array.map
+                        (\e ->
+                            Html.tr []
+                                [ td (String.fromInt e.number)
+                                , td
+                                    (if e.label == "" then
+                                        "Story " ++ String.fromInt e.number
+
+                                     else
+                                        e.label
+                                    )
+                                , td e.agreed
+                                , td (String.join ", " (Array.map (\v -> v.name ++ " " ++ v.card) e.votes))
+                                ]
+                        )
+                        room.history
+                    )
+                ]
+        , Html.div [ A.class "export" ]
+            [ Html.label [ A.class "check" ]
+                [ Html.input [ A.type_ "checkbox", A.checked model.withVotes, E.onCheck VotesToggled ] []
+                , Html.text " Include each person's vote"
+                ]
+            , Html.button [ A.disabled (Array.isEmpty room.history), E.onClick CopySummary ] [ Html.text "Copy summary" ]
+            , Html.button [ A.class "quiet", A.disabled (Array.isEmpty room.history), E.onClick DownloadCsv ] [ Html.text "Download CSV" ]
+            ]
+        , Html.p [ A.class "hint" ] [ Html.text "The room keeps these only while it is open, and closes 30 minutes after everyone leaves. Copy or download them before you go." ]
+        ]
+
+
+th : String -> Html msg
+th text =
+    Html.th [] [ Html.text text ]
+
+
+td : String -> Html msg
+td text =
+    Html.td [] [ Html.text text ]
+
+
+-- EXTERNS (src/Ext/Page.js)
+
+
+@extern(js, "Page", "roomInAddress")
+roomInAddress : Task x String
+
+
+@extern(js, "Page", "showRoom")
+showRoom : String -> Task x {}
+
+
+@extern(js, "Page", "inviteLink")
+inviteLink : String -> Task x String
+
+
+@extern(js, "Page", "socketUrl")
+socketUrl : Task x String
+
+
+@extern(js, "Page", "token")
+browserToken : Task x String
+
+
+@extern(js, "Page", "savedName")
+savedName : Task x String
+
+
+@extern(js, "Page", "saveName")
+saveName : String -> Task x {}
+
+
+@extern(js, "Page", "copy")
+copy : String -> Task x Bool
+
+
+@extern(js, "Page", "download")
+download : String -> String -> String -> Task x {}

@@ -1,0 +1,274 @@
+module Ballpark.Summary exposing
+    ( Options
+    , Tally
+    , csv
+    , markdown
+    , spread
+    , tally
+    )
+
+{-| What a round's votes come to, and the session's summary for the PM to
+paste or keep.
+
+A [`tally`](#tally) counts the cards and measures the spread in the deck's
+order, so it means the same for t-shirt sizes as for numbers.
+[`markdown`](#markdown) is a table to paste into a ticket, a wiki page or a
+chat, and [`csv`](#csv) a file for a spreadsheet. Who voted what is left out
+unless [`Options`](#Options) asks for it, since not every team wants
+individual votes kept.
+
+@docs Tally, tally, spread
+@docs Options, markdown, csv
+
+-}
+
+import Ballpark.Deck as Deck exposing (Deck)
+import Ballpark.Room exposing (Estimated)
+
+
+{-| A round's votes counted.
+
+  - `counts`: how many chose each card, in the deck's order, cards nobody
+    chose left out.
+  - `lowest`, `highest`: the lowest and highest estimates; `?` and `☕` are
+    not estimates.
+  - `consensus`: there was at least one estimate, and every estimate was
+    the same.
+  - `suggestion`: the estimate most chose, the higher on a tie, which the
+    PM's page offers as the one to record.
+
+-}
+type alias Tally =
+    { counts : Array { card : String, count : Int }
+    , votes : Int
+    , lowest : Maybe String
+    , highest : Maybe String
+    , consensus : Bool
+    , suggestion : Maybe String
+    }
+
+
+{-| Count a round's cards. -}
+tally : Deck -> Array String -> Tally
+tally deck cards =
+    let
+        counts =
+            Deck.cards deck
+                |> Array.map (\card -> { card = card, count = Array.keepIf (\c -> c == card) cards |> Array.length })
+                |> Array.keepIf (\c -> c.count > 0)
+
+        estimated =
+            Array.keepIf (\c -> Deck.rank deck c.card /= Nothing) counts
+
+        suggestion =
+            Array.foldl
+                (\c best ->
+                    when best is
+                        Just b ->
+                            if c.count >= b.count then
+                                Just c
+
+                            else
+                                best
+
+                        Nothing ->
+                            Just c
+                )
+                Nothing
+                estimated
+    in
+    { counts = counts
+    , votes = Array.length cards
+    , lowest = Array.first estimated |> Maybe.map .card
+    , highest = Array.last estimated |> Maybe.map .card
+    , consensus = Array.length estimated == 1
+    , suggestion = Maybe.map .card suggestion
+    }
+
+
+{-| The spread in words: "5", "3 to 8", or "no estimates". -}
+spread : Tally -> String
+spread counted =
+    when { lowest = counted.lowest, highest = counted.highest } is
+        { lowest = Just low, highest = Just high } ->
+            if low == high then
+                low
+
+            else
+                low ++ " to " ++ high
+
+        _ ->
+            "no estimates"
+
+
+{-| What to put in a summary: each person's vote, or only the spread. -}
+type alias Options =
+    { withVotes : Bool }
+
+
+roundTally : Estimated -> Tally
+roundTally round =
+    tally round.deck (Array.map .card round.votes)
+
+
+story : Estimated -> String
+story round =
+    if round.label == "" then
+        "Round " ++ String.fromInt round.number
+
+    else
+        round.label
+
+
+votesText : Options -> Estimated -> String
+votesText options round =
+    if options.withVotes then
+        round.votes
+            |> Array.map (\v -> v.name ++ " " ++ v.card)
+            |> String.join ", "
+
+    else
+        let
+            counted =
+                roundTally round
+        in
+        spread counted ++ " (" ++ plural counted.votes "vote" "votes" ++ ")"
+
+
+plural : Int -> String -> String -> String
+plural n one many =
+    String.fromInt n
+        ++ " "
+        ++ (if n == 1 then
+                one
+
+            else
+                many
+           )
+
+
+{-| The points of the rounds estimated with a deck of numbers, and how many
+such rounds there were. -}
+total : Array Estimated -> { points : Int, rounds : Int }
+total rounds =
+    Array.foldl
+        (\round sum ->
+            when Deck.points round.deck round.agreed is
+                Just p ->
+                    { points = sum.points + p, rounds = sum.rounds + 1 }
+
+                Nothing ->
+                    sum
+        )
+        { points = 0, rounds = 0 }
+        rounds
+
+
+{-| The session as a Markdown table, headed by the room's code. -}
+markdown : Options -> String -> Array Estimated -> String
+markdown options code rounds =
+    let
+        cell text =
+            text
+                |> String.replace "\\" "\\\\"
+                |> String.replace "|" "\\|"
+                |> String.replace "\n" " "
+
+        row round =
+            "| "
+                ++ String.join " | "
+                    [ String.fromInt round.number
+                    , cell (story round)
+                    , cell round.agreed
+                    , cell (votesText options round)
+                    ]
+                ++ " |\n"
+
+        summed =
+            total rounds
+
+        footer =
+            if summed.rounds == 0 then
+                ""
+
+            else
+                "\nTotal: " ++ plural summed.points "point" "points" ++ " over " ++ plural summed.rounds "story" "stories" ++ ".\n"
+    in
+    if Array.isEmpty rounds then
+        "## Agile Ballpark: room " ++ code ++ "\n\nNo stories estimated yet.\n"
+
+    else
+        String.join ""
+            [ "## Agile Ballpark: room "
+            , code
+            , "\n\n| # | Story | Estimate | Votes |\n|---|---|---|---|\n"
+            , String.join "" (Array.map row rounds)
+            , footer
+            ]
+
+
+{-| The session as CSV, a row per round: its number, story, deck, the
+estimate agreed, the lowest and highest estimates, and how many voted. With
+`withVotes`, a column per person follows, in the order they first voted. -}
+csv : Options -> Array Estimated -> String
+csv options rounds =
+    let
+        names =
+            if options.withVotes then
+                Array.foldl
+                    (\round seen ->
+                        Array.foldl
+                            (\v acc ->
+                                if Array.member v.name acc then
+                                    acc
+
+                                else
+                                    Array.pushLast v.name acc
+                            )
+                            seen
+                            round.votes
+                    )
+                    []
+                    rounds
+
+            else
+                []
+
+        line fields =
+            String.join "," (Array.map field fields) ++ "\r\n"
+
+        row round =
+            let
+                counted =
+                    roundTally round
+            in
+            line
+                ([ String.fromInt round.number
+                 , story round
+                 , Deck.title round.deck
+                 , round.agreed
+                 , Maybe.withDefault "" counted.lowest
+                 , Maybe.withDefault "" counted.highest
+                 , String.fromInt counted.votes
+                 ]
+                    ++ Array.map
+                        (\name ->
+                            Array.findFirst (\v -> v.name == name) round.votes
+                                |> Maybe.map (\found -> found.value.card)
+                                |> Maybe.withDefault ""
+                        )
+                        names
+                )
+    in
+    line ([ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ] ++ names)
+        ++ String.join "" (Array.map row rounds)
+
+
+{-| A CSV field, quoted when it holds a comma, a quote or a line break. -}
+field : String -> String
+field text =
+    if String.contains "," text || String.contains "\"" text || String.contains "\n" text || String.contains "\r" text then
+        "\"" ++ String.replace "\"" "\"\"" text ++ "\""
+
+    else
+        text

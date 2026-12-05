@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Build the server: rebar3 fetches and compiles cowboy, then `geng make`
+# compiles the Geng and the Erlang glue into server/out/ballpark.otp/.
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+cd "$root/server"
+rebar3 compile >/dev/null
+mkdir -p out
+geng make Ballpark.Server.Tree Ballpark.Server.Socket --output=out/ballpark \
+  --erlc="$(command -v erlc)" --escript="$(command -v escript)"

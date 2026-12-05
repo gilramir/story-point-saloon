@@ -1,0 +1,8 @@
+.geng/
+.devbox/
+/server/_build/
+/server/out/
+/web/out/
+/shared/tests/app
+/test-results/
+.gren/

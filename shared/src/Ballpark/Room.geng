@@ -1,0 +1,427 @@
+module Ballpark.Room exposing
+    ( Action(..)
+    , Estimated
+    , Member
+    , MemberView
+    , Phase(..)
+    , Role(..)
+    , Room
+    , Shown(..)
+    , View
+    , act
+    , connectedCount
+    , join
+    , leave
+    , new
+    , roleFromName
+    , roleName
+    , viewFor
+    )
+
+{-| A room: who is in it, the round being estimated, and the rounds already
+estimated. Everything here is pure, so the server runs it and the tests check
+it without a network.
+
+**One PM and any number of engineers and observers.** The PM made the room,
+and the room knows them by their token from the start, so the PM is still the
+PM when the room has to start again.
+Engineers vote; observers watch. The PM sets the story's label, reveals the
+votes early if someone has wandered off, asks for a re-vote, records the
+estimate the team agreed on, and switches the deck between rounds.
+
+**The votes are revealed when the last connected engineer votes**, or when the
+PM says so. Until then an engineer may change their vote, and nobody else
+learns what it is: [`viewFor`](#viewFor) is the only way a room leaves the
+server, and before the reveal it shows another person's vote as
+[`Voted`](#Shown), never the card.
+
+**A person is known by a token their browser keeps.** Joining again with the
+same token, after a reload or a dropped connection, is the same person, with
+their role and their vote. The token is never shown to anyone else; the
+others know them by a number.
+
+@docs Room, new, Role, roleName, roleFromName, Member, Phase, Estimated
+@docs join, leave, Action, act, connectedCount
+@docs View, MemberView, Shown, viewFor
+
+-}
+
+import Ballpark.Deck as Deck exposing (Deck)
+import Dict exposing (Dict)
+
+
+{-| What a person does in the room. -}
+type Role
+    = Pm
+    | Engineer
+    | Observer
+
+
+{-| The role's name on the wire. -}
+roleName : Role -> String
+roleName role =
+    when role is
+        Pm ->
+            "pm"
+
+        Engineer ->
+            "engineer"
+
+        Observer ->
+            "observer"
+
+
+{-| The role a name on the wire stands for. -}
+roleFromName : String -> Maybe Role
+roleFromName wire =
+    when wire is
+        "pm" ->
+            Just Pm
+
+        "engineer" ->
+            Just Engineer
+
+        "observer" ->
+            Just Observer
+
+        _ ->
+            Nothing
+
+
+{-| Someone who has joined. `id` is what the others know them by, `token`
+what their browser proves it is them with. -}
+type alias Member =
+    { id : Int
+    , token : String
+    , name : String
+    , role : Role
+    , connected : Bool
+    }
+
+
+{-| Whether the round's votes are still hidden. -}
+type Phase
+    = Voting
+    | Revealed
+
+
+{-| A round the PM recorded: its label, the deck it was voted with, each
+engineer's card by name, and the estimate the team agreed on. -}
+type alias Estimated =
+    { number : Int
+    , label : String
+    , deck : Deck
+    , votes : Array { name : String, card : String }
+    , agreed : String
+    }
+
+
+{-| A room. -}
+type alias Room =
+    { code : String
+    , pm : String
+    , deck : Deck
+    , phase : Phase
+    , round : Int
+    , label : String
+    , votes : Dict Int String
+    , members : Array Member
+    , nextId : Int
+    , history : Array Estimated
+    }
+
+
+{-| A new room, with nobody in it yet: its code, its deck, and the token of
+the PM who made it. -}
+new : { code : String, deck : Deck, pm : String } -> Room
+new made =
+    { code = made.code
+    , pm = made.pm
+    , deck = made.deck
+    , phase = Voting
+    , round = 1
+    , label = ""
+    , votes = Dict.empty
+    , members = []
+    , nextId = 1
+    , history = []
+    }
+
+
+{-| Someone joins, or comes back. Someone with a token the room knows is that
+member again, connected, under the name given now; their role does not change.
+Someone new takes the role they asked for, but only the PM's token is the
+PM, and anyone else asking to be is an engineer. The answer is their id. -}
+join : { token : String, name : String, role : Role } -> Room -> { room : Room, id : Int }
+join who room =
+    when Array.findFirst (\m -> m.token == who.token) room.members is
+        Just found ->
+            { room =
+                { room
+                    | members =
+                        Array.set found.index
+                            { found.value | name = who.name, connected = True }
+                            room.members
+                }
+            , id = found.value.id
+            }
+
+        Nothing ->
+            let
+                role =
+                    if who.token == room.pm then
+                        Pm
+
+                    else
+                        when who.role is
+                            Pm ->
+                                Engineer
+
+                            other ->
+                                other
+
+                member =
+                    { id = room.nextId
+                    , token = who.token
+                    , name = who.name
+                    , role = role
+                    , connected = True
+                    }
+            in
+            { room =
+                { room
+                    | members = Array.pushLast member room.members
+                    , nextId = room.nextId + 1
+                }
+            , id = member.id
+            }
+
+
+{-| A member's connection closed. Their vote stays, but the round no longer
+waits for them: if every engineer still here has voted, the votes are
+revealed. -}
+leave : Int -> Room -> Room
+leave id room =
+    settle
+        { room
+            | members =
+                Array.map
+                    (\m ->
+                        if m.id == id then
+                            { m | connected = False }
+
+                        else
+                            m
+                    )
+                    room.members
+        }
+
+
+{-| How many members are connected. -}
+connectedCount : Room -> Int
+connectedCount room =
+    Array.keepIf .connected room.members |> Array.length
+
+
+{-| What a member asks the room to do. -}
+type Action
+    = Vote { card : String }
+    | Withdraw
+    | Reveal
+    | Revote
+    | Accept { estimate : String }
+    | SetLabel { label : String }
+    | SwitchDeck { deck : Deck }
+
+
+{-| A member acts. The answer is the room after it, or why the room refused:
+an action for another role, a card the deck does not have, a vote after the
+reveal, a deck switch once someone has voted. -}
+act : Int -> Action -> Room -> Result String Room
+act id action room =
+    when Array.findFirst (\m -> m.id == id) room.members is
+        Nothing ->
+            Err "you are not in this room"
+
+        Just found ->
+            let
+                member =
+                    found.value
+
+                pmOnly done =
+                    if member.role == Pm then
+                        done {}
+
+                    else
+                        Err "only the PM can do that"
+            in
+            when action is
+                Vote { card } ->
+                    if member.role /= Engineer then
+                        Err "only engineers vote"
+
+                    else if room.phase == Revealed then
+                        Err "the votes are already revealed"
+
+                    else if not (Deck.isCard room.deck card) then
+                        Err ("there is no " ++ card ++ " card in this deck")
+
+                    else
+                        Ok (settle { room | votes = Dict.set id card room.votes })
+
+                Withdraw ->
+                    if room.phase == Revealed then
+                        Err "the votes are already revealed"
+
+                    else
+                        Ok { room | votes = Dict.remove id room.votes }
+
+                Reveal ->
+                    pmOnly (\_ -> Ok { room | phase = Revealed })
+
+                Revote ->
+                    pmOnly (\_ -> Ok { room | phase = Voting, votes = Dict.empty })
+
+                Accept { estimate } ->
+                    pmOnly
+                        (\_ ->
+                            if room.phase /= Revealed then
+                                Err "reveal the votes first"
+
+                            else if not (Array.member estimate (Deck.estimates room.deck)) then
+                                Err ("there is no " ++ estimate ++ " estimate in this deck")
+
+                            else
+                                Ok (nextRound (record estimate room))
+                        )
+
+                SetLabel { label } ->
+                    pmOnly (\_ -> Ok { room | label = String.takeFirst 200 (String.trim label) })
+
+                SwitchDeck { deck } ->
+                    pmOnly
+                        (\_ ->
+                            if not (Dict.isEmpty room.votes) || room.phase == Revealed then
+                                Err "switch the deck before anyone votes"
+
+                            else
+                                Ok { room | deck = deck }
+                        )
+
+
+{-| The round's votes, by name, in the order the engineers joined. -}
+namedVotes : Room -> Array { name : String, card : String }
+namedVotes room =
+    Array.mapAndKeepJust
+        (\m ->
+            Dict.get m.id room.votes
+                |> Maybe.map (\card -> { name = m.name, card = card })
+        )
+        room.members
+
+
+record : String -> Room -> Room
+record estimate room =
+    { room
+        | history =
+            Array.pushLast
+                { number = room.round
+                , label = room.label
+                , deck = room.deck
+                , votes = namedVotes room
+                , agreed = estimate
+                }
+                room.history
+    }
+
+
+{-| The next round: no votes, no label, and the members who left forgotten. -}
+nextRound : Room -> Room
+nextRound room =
+    { room
+        | phase = Voting
+        , round = room.round + 1
+        , label = ""
+        , votes = Dict.empty
+        , members = Array.keepIf .connected room.members
+    }
+
+
+{-| Reveal the votes once every connected engineer has voted, if there is
+at least one. -}
+settle : Room -> Room
+settle room =
+    let
+        waiting =
+            Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
+    in
+    if room.phase == Voting && not (Array.isEmpty waiting) && Array.all (\m -> Dict.member m.id room.votes) waiting then
+        { room | phase = Revealed }
+
+    else
+        room
+
+
+{-| What one member is shown of a vote. -}
+type Shown
+    = NotVoted
+    | Voted
+    | Card String
+
+
+{-| One member, as the others see them. -}
+type alias MemberView =
+    { id : Int
+    , name : String
+    , role : Role
+    , connected : Bool
+    , vote : Shown
+    }
+
+
+{-| The room as one member sees it. -}
+type alias View =
+    { code : String
+    , you : Int
+    , deck : Deck
+    , phase : Phase
+    , round : Int
+    , label : String
+    , members : Array MemberView
+    , history : Array Estimated
+    }
+
+
+{-| The room as the member `you` sees it. Before the reveal, they see their
+own card and only whether each of the others has voted. -}
+viewFor : Int -> Room -> View
+viewFor you room =
+    { code = room.code
+    , you = you
+    , deck = room.deck
+    , phase = room.phase
+    , round = room.round
+    , label = room.label
+    , members =
+        Array.map
+            (\m ->
+                { id = m.id
+                , name = m.name
+                , role = m.role
+                , connected = m.connected
+                , vote =
+                    when Dict.get m.id room.votes is
+                        Nothing ->
+                            NotVoted
+
+                        Just card ->
+                            if room.phase == Revealed || m.id == you then
+                                Card card
+
+                            else
+                                Voted
+                }
+            )
+            room.members
+    , history = room.history
+    }

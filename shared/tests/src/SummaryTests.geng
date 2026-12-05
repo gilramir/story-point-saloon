@@ -1,0 +1,116 @@
+module SummaryTests exposing (suite)
+
+import Ballpark.Deck exposing (Deck(..))
+import Ballpark.Room exposing (Estimated)
+import Ballpark.Summary as Summary
+import Expect
+import Fixture
+import Task
+import Test.Runner.UnitNode as U
+
+
+rounds : Array Estimated
+rounds =
+    [ { number = 1
+      , label = "PROJ-1 Login | SSO"
+      , deck = Fibonacci
+      , votes = [ { name = "Ann", card = "5" }, { name = "Bo", card = "8" }, { name = "Cy", card = "?" } ]
+      , agreed = "8"
+      }
+    , { number = 2
+      , label = ""
+      , deck = Fibonacci
+      , votes = [ { name = "Ann", card = "3" }, { name = "Bo", card = "3" } ]
+      , agreed = "3"
+      }
+    , { number = 3
+      , label = "Search, \"fuzzy\""
+      , deck = TShirt
+      , votes = [ { name = "Bo", card = "M" }, { name = "Di", card = "XL" } ]
+      , agreed = "L"
+      }
+    ]
+
+
+suite : U.Suite
+suite =
+    Fixture.plainSuite "Summary"
+        [ U.test "a tally counts in the deck's order and measures the spread in it" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    { counts = [ { card = "S", count = 1 }, { card = "XL", count = 2 }, { card = "☕", count = 1 } ]
+                    , votes = 4
+                    , lowest = Just "S"
+                    , highest = Just "XL"
+                    , consensus = False
+                    , suggestion = Just "XL"
+                    }
+                    (Summary.tally TShirt [ "XL", "☕", "S", "XL" ])
+                )
+        , U.test "a tie suggests the higher estimate" <| \_ -> Task.succeed (Expect.equal (Just "8") (Summary.tally Fibonacci [ "8", "3", "3", "8" ]).suggestion)
+        , U.test "consensus is every estimate the same; ? does not break it" <| \_ ->
+            Task.succeed
+                (Expect.equal [ True, False, False ]
+                    [ (Summary.tally Fibonacci [ "5", "?", "5" ]).consensus
+                    , (Summary.tally Fibonacci [ "5", "8" ]).consensus
+                    , (Summary.tally Fibonacci [ "?", "☕" ]).consensus
+                    ]
+                )
+        , U.test "the spread in words" <| \_ ->
+            Task.succeed
+                (Expect.equal [ "3 to 8", "5", "no estimates" ]
+                    (Array.map (\cards -> Summary.spread (Summary.tally Fibonacci cards)) [ [ "8", "3" ], [ "5" ], [ "?" ] ])
+                )
+        , U.test "Markdown without names: the spread, an escaped bar, and the points of numbered decks" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    (String.join "\n"
+                        [ "## Agile Ballpark: room ABC234"
+                        , ""
+                        , "| # | Story | Estimate | Votes |"
+                        , "|---|---|---|---|"
+                        , "| 1 | PROJ-1 Login \\| SSO | 8 | 5 to 8 (3 votes) |"
+                        , "| 2 | Round 2 | 3 | 3 (2 votes) |"
+                        , "| 3 | Search, \"fuzzy\" | L | M to XL (2 votes) |"
+                        , ""
+                        , "Total: 11 points over 2 stories."
+                        , ""
+                        ]
+                    )
+                    (Summary.markdown { withVotes = False } "ABC234" rounds)
+                )
+        , U.test "Markdown with names lists each vote" <| \_ ->
+            Task.succeed
+                (Expect.equal True
+                    (String.contains "| 1 | PROJ-1 Login \\| SSO | 8 | Ann 5, Bo 8, Cy ? |" (Summary.markdown { withVotes = True } "ABC234" rounds))
+                )
+        , U.test "an empty session says so" <| \_ ->
+            Task.succeed
+                (Expect.equal "## Agile Ballpark: room ABC234\n\nNo stories estimated yet.\n"
+                    (Summary.markdown { withVotes = False } "ABC234" [])
+                )
+        , U.test "CSV quotes what needs it, and has no names unless asked" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    (String.join "\u{000D}\n"
+                        [ "round,story,deck,estimate,lowest,highest,votes"
+                        , "1,PROJ-1 Login | SSO,Fibonacci,8,5,8,3"
+                        , "2,Round 2,Fibonacci,3,3,3,2"
+                        , "3,\"Search, \"\"fuzzy\"\"\",T-shirt sizes,L,M,XL,2"
+                        , ""
+                        ]
+                    )
+                    (Summary.csv { withVotes = False } rounds)
+                )
+        , U.test "CSV with names has a column per person, in the order they first voted" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    [ "round,story,deck,estimate,lowest,highest,votes,Ann,Bo,Cy,Di"
+                    , "1,PROJ-1 Login | SSO,Fibonacci,8,5,8,3,5,8,?,"
+                    , "2,Round 2,Fibonacci,3,3,3,2,3,3,,"
+                    , "3,\"Search, \"\"fuzzy\"\"\",T-shirt sizes,L,M,XL,2,,M,,XL"
+                    , ""
+                    ]
+                    (String.split "\u{000D}\n" (Summary.csv { withVotes = True } rounds))
+                )
+        ]

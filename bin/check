@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Everything: the shared package's unit tests, both builds, and the
+# end-to-end test against a server started here on a spare port
+# (BALLPARK_CHECK_PORT, 18080). `bin/check --end-to-end` skips the unit tests.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+[ "${1:-}" = "--end-to-end" ] || bin/test
+bin/build-web
+bin/build-server
+port="${BALLPARK_CHECK_PORT:-18080}"
+BALLPARK_PORT="$port" BALLPARK_NODE="ballpark-check-$$" bin/run >"$root/.geng/check-server.log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null || true; wait $server 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do
+  curl -s -o /dev/null "http://localhost:$port/" && break
+  sleep 0.2
+done
+node test/end-to-end.mjs "$port"
