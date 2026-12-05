@@ -104,8 +104,8 @@ handleCall request =
             when request is
                 Join who ->
                     when Protocol.cleanName who.name is
-                        Err why ->
-                            Task.succeed { reply = Err why, state = state }
+                        Err problem ->
+                            Task.succeed { reply = Err (Protocol.nameProblemCode problem), state = state }
 
                         Ok name ->
                             joinAs who name state
@@ -149,10 +149,10 @@ handleCast (Submitted { id, text }) =
                             Room.act id action state.room
 
                         Ok _ ->
-                            Err "you have already joined"
+                            Err Room.AlreadyJoined
 
-                        Err why ->
-                            Err ("the server did not understand: " ++ why)
+                        Err _ ->
+                            Err Room.NotUnderstood
             in
             when result is
                 Ok room ->
@@ -162,8 +162,8 @@ handleCast (Submitted { id, text }) =
                     in
                     broadcast next |> Task.map (\_ -> next)
 
-                Err why ->
-                    tell id (Refused { why = why }) state
+                Err refusal ->
+                    tell id (Refused refusal) state
                         |> Task.map (\_ -> state)
         )
 

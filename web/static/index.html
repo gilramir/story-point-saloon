@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agile Ballpark</title>
+<script>
+  // The theme the reader chose (web/src/Ext/Page.js), put on before the page
+  // is drawn so that it never flashes the other one.
+  try { var t = localStorage.getItem("agile-ballpark-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
 <style>
   :root {
     --ink: #1d2433; --muted: #6b7385; --line: #dfe3ea; --panel: #ffffff;
@@ -12,13 +17,23 @@
     color-scheme: light dark;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
+  /* Dark: the system's choice when the reader left it to the system (no
+     data-theme), or the reader's own. */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --ink: #e7eaf0; --muted: #9aa3b5; --line: #343b4a; --panel: #1c212b;
       --ground: #12161d; --accent: #7aa7f5; --accent-ink: #0d1a33; --accent-soft: #22314d;
       --good: #5cc98a; --warn: #f07a80; --card: #262c38; --back: #4b7fd8;
+      color-scheme: dark;
     }
   }
+  :root[data-theme="dark"] {
+    --ink: #e7eaf0; --muted: #9aa3b5; --line: #343b4a; --panel: #1c212b;
+    --ground: #12161d; --accent: #7aa7f5; --accent-ink: #0d1a33; --accent-soft: #22314d;
+    --good: #5cc98a; --warn: #f07a80; --card: #262c38; --back: #4b7fd8;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--ground); color: var(--ink); }
   .page { max-width: 960px; margin: 0 auto; padding: 16px 20px 40px; }
@@ -99,7 +114,10 @@
   .history th { color: var(--muted); font-weight: 500; }
   .export { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .check { display: flex; align-items: center; gap: 4px; margin-right: auto; }
-  footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; border-top: 1px solid var(--line); padding-top: 16px; }
+  .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; }
+  .settings .picker { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+  .settings button.option { font-size: 13px; padding: 4px 10px; }
 </style>
 </head>
 <body>

@@ -50,6 +50,12 @@ server) and for JavaScript (the page).
   connection comes back as the same person, with their vote.
 - **No accounts and no database.** A room lives in the server's memory and
   closes 30 minutes after the last person leaves.
+- **English and Spanish.** The page speaks the first of the browser's
+  preferred languages that it has, and English otherwise; anyone can pick
+  another at the foot of the page, and the browser keeps the choice. The
+  summary is written in the language of whoever copies it.
+- **Light, dark or the system's colours**, picked at the foot of the page and
+  kept by the browser.
 
 ![The PM's view after the reveal](docs/revealed.png)
 
@@ -113,7 +119,22 @@ proves each one when the program is built. They cost nothing at run time.
 
 **`web/`** is a `Browser.element` program in Geng. `src/Ext/Page.js` holds
 the few browser features the `browser` package doesn't have yet: the page's
-address, local storage, the clipboard and file downloads.
+address, local storage, the browser's languages, the clipboard and file
+downloads.
+
+**Translations** are i18next JSON files, one per language, in
+`web/static/locales/`, read with
+[gren-i18next](https://github.com/gilramir/gren-i18next). The page loads
+English and the reader's language, and a key a translation lacks falls back
+to English. Neither end sends words to the other: the server refuses with a
+code (`pm-only`, `no-room`, `name-too-long`), which the page translates, so
+the server never needs to know the reader's language.
+
+**To add a language,** copy `web/static/locales/en.json` to the language's
+code (`fr.json`), translate the values, keeping each `{{placeholder}}`, and
+add a line to `languages` in `web/src/I18n.geng`. Plurals are the keys
+ending in `_one` and `_other`. `bin/check` fails when a file is missing a
+key English has, or when the page names a key English lacks.
 
 ## Building
 
@@ -134,7 +155,8 @@ bin/run             # http://localhost:8080/
 
 ```sh
 bin/test            # the shared package's unit tests, on node
-bin/check           # the unit tests, both builds, and the end-to-end test
+bin/check           # the unit tests, the translations' keys, both builds,
+                    # and the end-to-end test
 ```
 
 The end-to-end test (`test/end-to-end.mjs`) starts the server, plays a PM, two

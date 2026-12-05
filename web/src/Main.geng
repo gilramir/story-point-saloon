@@ -6,11 +6,15 @@ The page holds no rules of its own. What a room allows is decided by the
 server, with the same `Ballpark.Room` this page is compiled with, and the
 page shows what the server sends: the room as its member may see it. The
 summary the PM copies or downloads is made here, by `Ballpark.Summary`, from
-the rounds the server sent.
+the rounds the server sent, in the page's language.
+
+Every word on the page is a key in `web/static/locales/` (`I18n`), and the
+theme, light, dark or the system's, is the reader's to choose. Both choices
+are kept in the browser.
 -}
 
 import Ballpark.Deck as Deck exposing (Deck(..))
-import Ballpark.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
 import Ballpark.Room as Room exposing (Action(..), MemberView, Phase(..), Role(..), Shown(..), View)
 import Ballpark.Summary as Summary
 import Browser
@@ -18,6 +22,7 @@ import Command exposing (Command, Listener)
 import Html exposing (Html)
 import Html.Attributes as A
 import Html.Events as E
+import I18n exposing (I18n, Text, say, sayWith)
 import Process
 import Task exposing (Task)
 import WebSocket exposing (WebSocket)
@@ -43,8 +48,12 @@ type alias Model =
     , role : Role
     , deck : Deck
     , screen : Screen
-    , note : Maybe String
+    , note : Maybe Text
     , withVotes : Bool
+    , i18n : I18n
+    , language : String
+    , preferred : Array String
+    , theme : Theme
     }
 
 
@@ -52,11 +61,49 @@ type alias Model =
 lobby's choice at first, and once in, a `Join` of that room by code. -}
 type Screen
     = Starting
-    | Lobby { error : Maybe String }
+    | Failed String
+    | Lobby { error : Maybe Text }
     | Connecting { hello : ClientMessage }
     | Connected { socket : WebSocket, hello : ClientMessage }
-    | InRoom { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
-    | Lost { why : String, hello : ClientMessage }
+    | InRoom InRoomState
+    | Lost { why : Text, hello : ClientMessage }
+
+
+type alias InRoomState =
+    { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
+
+
+{-| The colours: the system's, or light or dark whatever the system says. -}
+type Theme
+    = Auto
+    | Light
+    | Dark
+
+
+themeName : Theme -> String
+themeName theme =
+    when theme is
+        Auto ->
+            "auto"
+
+        Light ->
+            "light"
+
+        Dark ->
+            "dark"
+
+
+themeFromName : String -> Theme
+themeFromName name =
+    when name is
+        "light" ->
+            Light
+
+        "dark" ->
+            Dark
+
+        _ ->
+            Auto
 
 
 initial : Model
@@ -69,11 +116,18 @@ initial =
     , screen = Starting
     , note = Nothing
     , withVotes = False
+    , i18n = I18n.english
+    , language = ""
+    , preferred = []
+    , theme = Auto
     }
 
 
 type Msg
-    = Started { room : String, token : String, name : String }
+    = Started Saved
+    | Loaded (Result String I18n)
+    | LanguagePicked String
+    | ThemePicked Theme
     | NameChanged String
     | CodeChanged String
     | RolePicked Role
@@ -92,21 +146,86 @@ type Msg
     | CopySummary
     | DownloadCsv
     | CopyInvite
-    | Noted String
+    | Noted Text
     | Ignored
+
+
+{-| What the browser keeps and knows: the room in the address, this
+browser's token, the name last used, the language and theme chosen (`""`
+and `"auto"` when none was), and the browser's preferred languages. -}
+type alias Saved =
+    { room : String
+    , token : String
+    , name : String
+    , language : String
+    , theme : String
+    , preferred : Array String
+    }
 
 
 start : Task Never Msg
 start =
-    roomInAddress
-        |> Task.andThen
-            (\room ->
-                browserToken
-                    |> Task.andThen
-                        (\t ->
-                            savedName |> Task.map (\name -> Started { room = room, token = t, name = name })
-                        )
-            )
+    Task.map
+        (\saved -> Started saved)
+        (roomInAddress
+            |> Task.andThen
+                (\room ->
+                    browserToken
+                        |> Task.andThen
+                            (\t ->
+                                savedName
+                                    |> Task.andThen
+                                        (\name ->
+                                            savedLanguage
+                                                |> Task.andThen
+                                                    (\language ->
+                                                        savedTheme
+                                                            |> Task.andThen
+                                                                (\theme ->
+                                                                    browserLanguages
+                                                                        |> Task.map
+                                                                            (\preferred ->
+                                                                                { room = room
+                                                                                , token = t
+                                                                                , name = name
+                                                                                , language = language
+                                                                                , theme = theme
+                                                                                , preferred = preferred
+                                                                                }
+                                                                            )
+                                                                )
+                                                    )
+                                        )
+                            )
+                )
+        )
+
+
+{-| Load the translations of the language to show. -}
+load : Model -> Command Msg
+load model =
+    let
+        language =
+            I18n.choose { chosen = model.language, preferred = model.preferred }
+
+        file code =
+            fetchText ("locales/" ++ code ++ ".json")
+    in
+    Command.perform
+        (file "en"
+            |> Task.andThen
+                (\en ->
+                    (if language == "en" then
+                        Task.succeed en
+
+                     else
+                        file language
+                    )
+                        |> Task.map (\own -> I18n.decode { language = language, own = own, english = en })
+                )
+            |> Task.onError (\why -> Task.succeed (Err why))
+            |> Task.map Loaded
+        )
 
 
 -- UPDATE
@@ -115,9 +234,68 @@ start =
 update : Msg -> Model -> { model : Model, command : Command Msg }
 update msg model =
     when msg is
-        Started { room, token, name } ->
-            { model = { model | token = token, name = name, code = room, screen = Lobby { error = Nothing } }
-            , command = Command.none
+        Started saved ->
+            let
+                next =
+                    { model
+                        | token = saved.token
+                        , name = saved.name
+                        , code = saved.room
+                        , language = saved.language
+                        , preferred = saved.preferred
+                        , theme = themeFromName saved.theme
+                    }
+            in
+            { model = next, command = load next }
+
+        Loaded (Ok i18n) ->
+            let
+                next =
+                    { model
+                        | i18n = i18n
+                        , screen =
+                            when model.screen is
+                                Starting ->
+                                    Lobby { error = Nothing }
+
+                                other ->
+                                    other
+                    }
+            in
+            { model = next
+            , command =
+                Command.batch
+                    [ Command.perform (showLanguage i18n.language |> Task.map (\_ -> Ignored))
+                    , retitle next
+                    ]
+            }
+
+        Loaded (Err why) ->
+            when model.screen is
+                Starting ->
+                    just { model | screen = Failed why }
+
+                _ ->
+                    -- a language picked later that did not load: the page
+                    -- stays in the one it has
+                    just model
+
+        LanguagePicked language ->
+            let
+                next =
+                    { model | language = language }
+            in
+            { model = next
+            , command =
+                Command.batch
+                    [ Command.perform (saveLanguage language |> Task.map (\_ -> Ignored))
+                    , load next
+                    ]
+            }
+
+        ThemePicked theme ->
+            { model = { model | theme = theme }
+            , command = Command.perform (setTheme (themeName theme) |> Task.map (\_ -> Ignored))
             }
 
         NameChanged name ->
@@ -137,7 +315,7 @@ update msg model =
 
         JoinRoom ->
             if Protocol.cleanCode model.code == "" then
-                just { model | screen = Lobby { error = Just "enter the room's code" } }
+                just { model | screen = Lobby { error = Just (say "error.enterCode") } }
 
             else
                 withName model (\name -> Join { code = Protocol.cleanCode model.code, token = model.token, name = name, role = model.role })
@@ -189,14 +367,14 @@ update msg model =
         CopySummary ->
             withRoom model
                 (\r ->
-                    copy (Summary.markdown { withVotes = model.withVotes } r.room.code r.room.history)
-                        |> Task.map (copied "Copied the summary. Paste it into your ticket, wiki or chat.")
+                    copy (Summary.markdown (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.code r.room.history)
+                        |> Task.map (copied "note.copiedSummary")
                 )
 
         DownloadCsv ->
             withRoom model
                 (\r ->
-                    download ("agile-ballpark-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv { withVotes = model.withVotes } r.room.history)
+                    download ("agile-ballpark-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.history)
                         |> Task.map (\_ -> Ignored)
                 )
 
@@ -205,7 +383,7 @@ update msg model =
                 (\r ->
                     inviteLink r.room.code
                         |> Task.andThen copy
-                        |> Task.map (copied "Copied the invitation link.")
+                        |> Task.map (copied "note.copiedInvite")
                 )
 
         Noted note ->
@@ -221,22 +399,32 @@ just model =
 
 
 copied : String -> Bool -> Msg
-copied note ok =
+copied key ok =
     if ok then
-        Noted note
+        Noted (say key)
 
     else
-        Noted "The browser would not copy. Select the text and copy it yourself."
+        Noted (say "note.copyFailed")
 
 
 withName : Model -> (String -> ClientMessage) -> { model : Model, command : Command Msg }
 withName model hello =
     when Protocol.cleanName model.name is
-        Err why ->
-            just { model | screen = Lobby { error = Just why } }
+        Err problem ->
+            just { model | screen = Lobby { error = Just (nameProblem problem) } }
 
         Ok name ->
             connect (hello name) { model | name = name }
+
+
+nameProblem : NameProblem -> Text
+nameProblem problem =
+    when problem is
+        NoName ->
+            say "error.noName"
+
+        NameTooLong ->
+            say "error.nameTooLong"
 
 
 connect : ClientMessage -> Model -> { model : Model, command : Command Msg }
@@ -278,10 +466,6 @@ inRoom model change =
             just model
 
 
-type alias InRoomState =
-    { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
-
-
 withRoom : Model -> (InRoomState -> Task Never Msg) -> { model : Model, command : Command Msg }
 withRoom model task =
     when model.screen is
@@ -313,11 +497,15 @@ received text model =
             in
             when model.screen is
                 Connected { socket } ->
-                    { model = { model | code = room.code, screen = InRoom (fresh socket) }
+                    let
+                        next =
+                            { model | code = room.code, screen = InRoom (fresh socket) }
+                    in
+                    { model = next
                     , command =
                         Command.batch
                             [ Command.perform (showRoom room.code |> Task.map (\_ -> Ignored))
-                            , retitle room
+                            , retitle next
                             ]
                     }
 
@@ -336,38 +524,52 @@ received text model =
 
                             else
                                 suggested room
+
+                        next =
+                            { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
                     in
-                    { model = { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
-                    , command = retitle room
-                    }
+                    { model = next, command = retitle next }
 
                 _ ->
                     just model
 
-        Ok (Refused { why }) ->
-            just { model | note = Just (capitalize why ++ ".") }
+        Ok (Refused refusal) ->
+            just { model | note = Just (I18n.refusal refusal) }
 
-        Err why ->
-            just { model | note = Just ("The server sent something this page does not understand: " ++ why) }
+        Err _ ->
+            just { model | note = Just (say "note.notUnderstood") }
 
 
 {-| The tab's title says how the voting is going, so that someone looking at
 another tab sees it move: "(2/5 voted) Agile Ballpark". -}
-retitle : View -> Command Msg
-retitle room =
+retitle : Model -> Command Msg
+retitle model =
     let
-        p =
-            Room.progress room
+        i18n =
+            model.i18n
 
         title =
-            if room.phase == Revealed then
-                "Revealed · Agile Ballpark"
+            when model.screen is
+                InRoom r ->
+                    let
+                        p =
+                            Room.progress r.room
+                    in
+                    if r.room.phase == Revealed then
+                        I18n.t i18n "title.revealed"
 
-            else if p.engineers > 0 then
-                "(" ++ String.fromInt p.voted ++ "/" ++ String.fromInt p.engineers ++ " voted) Agile Ballpark"
+                    else if p.engineers > 0 then
+                        I18n.tr i18n
+                            "title.voting"
+                            [ { placeholder = "voted", replacement = String.fromInt p.voted }
+                            , { placeholder = "engineers", replacement = String.fromInt p.engineers }
+                            ]
 
-            else
-                "Agile Ballpark"
+                    else
+                        I18n.t i18n "app.name"
+
+                _ ->
+                    I18n.t i18n "app.name"
     in
     Command.perform (setTitle title |> Task.map (\_ -> Ignored))
 
@@ -393,15 +595,35 @@ revealedCards room =
         room.members
 
 
+{-| Why a connection closed, to say. The server closes with a code as the
+reason when it refuses a page (`Ballpark.Server.Socket.hello`). -}
+closeReason : Model -> WebSocket.Close -> Text
+closeReason model close =
+    when close.reason is
+        "no-room" ->
+            sayWith "error.noRoom" [ { placeholder = "code", replacement = Protocol.cleanCode model.code } ]
+
+        "no-name" ->
+            say "error.noName"
+
+        "name-too-long" ->
+            say "error.nameTooLong"
+
+        "join-first" ->
+            say "error.notUnderstood"
+
+        "not-understood" ->
+            say "error.notUnderstood"
+
+        _ ->
+            say "error.connectionClosed"
+
+
 closed : WebSocket.Close -> Model -> { model : Model, command : Command Msg }
 closed close model =
     let
         why =
-            if close.reason == "" then
-                "The connection to the server closed."
-
-            else
-                capitalize close.reason
+            closeReason model close
     in
     when model.screen is
         InRoom r ->
@@ -417,7 +639,7 @@ closed close model =
             just model
 
 
-refusedOrLost : WebSocket.Close -> String -> ClientMessage -> Model -> { model : Model, command : Command Msg }
+refusedOrLost : WebSocket.Close -> Text -> ClientMessage -> Model -> { model : Model, command : Command Msg }
 refusedOrLost close why hello model =
     if close.code >= 4000 then
         just { model | screen = Lobby { error = Just why } }
@@ -428,7 +650,7 @@ refusedOrLost close why hello model =
 
 {-| The connection is gone. A room that restarted is joined again by itself,
 after a moment; otherwise the page offers to. -}
-lost : String -> ClientMessage -> Bool -> Model -> { model : Model, command : Command Msg }
+lost : Text -> ClientMessage -> Bool -> Model -> { model : Model, command : Command Msg }
 lost why hello retry model =
     { model = { model | screen = Lost { why = why, hello = hello } }
     , command =
@@ -438,11 +660,6 @@ lost why hello retry model =
         else
             Command.none
     }
-
-
-capitalize : String -> String
-capitalize text =
-    String.toUpper (String.takeFirst 1 text) ++ String.dropFirst 1 text
 
 
 member : Int -> View -> Maybe MemberView
@@ -455,85 +672,143 @@ member id room =
 
 view : Model -> Html Msg
 view model =
-    Html.div [ A.class "page" ]
-        [ Html.header [ A.class "top" ]
-            [ Html.h1 [] [ Html.text "Agile Ballpark" ]
-            , when model.screen is
-                InRoom r ->
-                    Html.div [ A.class "room-code" ]
-                        [ Html.span [] [ Html.text "Room " ]
-                        , Html.strong [] [ Html.text r.room.code ]
-                        , Html.button [ A.class "quiet", E.onClick CopyInvite ] [ Html.text "Copy invite link" ]
-                        ]
+    let
+        t =
+            I18n.t model.i18n
+    in
+    when model.screen is
+        Starting ->
+            Html.text ""
 
-                _ ->
-                    Html.text ""
-            ]
-        , when model.note is
-            Just note ->
-                Html.p [ A.class "note" ] [ Html.text note ]
+        Failed why ->
+            -- the translations did not load, so this is the one text
+            -- that cannot be translated
+            Html.div [ A.class "page" ]
+                [ Html.p [ A.class "error" ] [ Html.text ("This page could not load its text: " ++ why) ] ]
 
-            Nothing ->
-                Html.text ""
-        , when model.screen is
-            Starting ->
-                Html.text ""
+        _ ->
+            Html.div [ A.class "page" ]
+                [ Html.header [ A.class "top" ]
+                    [ Html.h1 [] [ Html.text (t "app.name") ]
+                    , when model.screen is
+                        InRoom r ->
+                            Html.div [ A.class "room-code" ]
+                                [ Html.span [] [ Html.text (t "room.room") ]
+                                , Html.strong [] [ Html.text r.room.code ]
+                                , Html.button [ A.class "quiet", E.onClick CopyInvite ] [ Html.text (t "room.copyInvite") ]
+                                ]
 
-            Lobby { error } ->
-                lobby error model
-
-            Connecting _ ->
-                Html.p [ A.class "status" ] [ Html.text "Connecting…" ]
-
-            Connected _ ->
-                Html.p [ A.class "status" ] [ Html.text "Joining…" ]
-
-            InRoom r ->
-                roomView model r
-
-            Lost { why } ->
-                Html.div [ A.class "panel" ]
-                    [ Html.p [] [ Html.text why ]
-                    , Html.button [ E.onClick Reconnect ] [ Html.text "Reconnect" ]
+                        _ ->
+                            Html.text ""
                     ]
-        , Html.footer [] [ Html.text "Written in Geng: one set of rules, compiled for the BEAM and for the browser." ]
+                , when model.note is
+                    Just note ->
+                        Html.p [ A.class "note" ] [ Html.text (I18n.text model.i18n note) ]
+
+                    Nothing ->
+                        Html.text ""
+                , when model.screen is
+                    Lobby { error } ->
+                        lobby error model
+
+                    Connecting _ ->
+                        Html.p [ A.class "status" ] [ Html.text (t "room.connecting") ]
+
+                    Connected _ ->
+                        Html.p [ A.class "status" ] [ Html.text (t "room.joining") ]
+
+                    InRoom r ->
+                        roomView model r
+
+                    Lost { why } ->
+                        Html.div [ A.class "panel" ]
+                            [ Html.p [] [ Html.text (I18n.text model.i18n why) ]
+                            , Html.button [ E.onClick Reconnect ] [ Html.text (t "room.reconnect") ]
+                            ]
+
+                    _ ->
+                        Html.text ""
+                , Html.footer []
+                    [ settings model
+                    , Html.p [] [ Html.text (t "app.footer") ]
+                    ]
+                ]
+
+
+{-| The theme and the language. "Auto" is the system's colours, and the
+browser's preferred language, which it names. -}
+settings : Model -> Html Msg
+settings model =
+    let
+        t =
+            I18n.t model.i18n
+
+        automatic =
+            I18n.choose { chosen = "", preferred = model.preferred }
+
+        autoName =
+            Array.findFirst (\l -> l.code == automatic) I18n.languages
+                |> Maybe.map (\found -> found.value.name)
+                |> Maybe.withDefault "English"
+    in
+    Html.div [ A.class "settings" ]
+        [ picker (t "settings.theme")
+            [ { label = "◐ " ++ t "settings.themeAuto", chosen = model.theme == Auto, msg = ThemePicked Auto }
+            , { label = "☀ " ++ t "settings.themeLight", chosen = model.theme == Light, msg = ThemePicked Light }
+            , { label = "☾ " ++ t "settings.themeDark", chosen = model.theme == Dark, msg = ThemePicked Dark }
+            ]
+        , picker (t "settings.language")
+            (Array.pushFirst
+                { label = t "settings.languageAuto" ++ " (" ++ autoName ++ ")"
+                , chosen = model.language == ""
+                , msg = LanguagePicked ""
+                }
+                (Array.map
+                    (\l -> { label = l.name, chosen = model.language == l.code, msg = LanguagePicked l.code })
+                    I18n.languages
+                )
+            )
         ]
 
 
-lobby : Maybe String -> Model -> Html Msg
+lobby : Maybe Text -> Model -> Html Msg
 lobby error model =
+    let
+        t =
+            I18n.t model.i18n
+    in
     Html.div [ A.class "lobby" ]
-        [ Html.p [ A.class "lead" ] [ Html.text "Estimate stories together. Everyone picks a card; nobody sees the others until the last engineer has voted." ]
+        [ Html.p [ A.class "lead" ] [ Html.text (t "lobby.lead") ]
         , Html.label [ A.class "field" ]
-            [ Html.span [] [ Html.text "Your name" ]
-            , Html.input [ A.value model.name, A.placeholder "e.g. Ann", E.onInput NameChanged, A.autofocus True ] []
+            [ Html.span [] [ Html.text (t "lobby.yourName") ]
+            , Html.input [ A.value model.name, A.placeholder (t "lobby.namePlaceholder"), E.onInput NameChanged, A.autofocus True ] []
             ]
         , when error is
             Just why ->
-                Html.p [ A.class "error" ] [ Html.text (capitalize why) ]
+                Html.p [ A.class "error" ] [ Html.text (I18n.text model.i18n why) ]
 
             Nothing ->
                 Html.text ""
         , Html.div [ A.class "choices" ]
             [ Html.section [ A.class "panel" ]
-                [ Html.h2 [] [ Html.text "Join a room" ]
+                [ Html.h2 [] [ Html.text (t "lobby.joinTitle") ]
                 , Html.label [ A.class "field" ]
-                    [ Html.span [] [ Html.text "Room code" ]
+                    [ Html.span [] [ Html.text (t "lobby.roomCode") ]
                     , Html.input [ A.value model.code, A.placeholder "K7MX3Q", E.onInput CodeChanged ] []
                     ]
-                , picker "As"
-                    [ { label = "Engineer", chosen = model.role == Engineer, msg = RolePicked Engineer }
-                    , { label = "Observer", chosen = model.role == Observer, msg = RolePicked Observer }
+                , picker (t "lobby.as")
+                    [ { label = t "role.engineer", chosen = model.role == Engineer, msg = RolePicked Engineer }
+                    , { label = t "role.observer", chosen = model.role == Observer, msg = RolePicked Observer }
                     ]
-                , Html.button [ E.onClick JoinRoom ] [ Html.text "Join" ]
+                , Html.button [ E.onClick JoinRoom ] [ Html.text (t "lobby.join") ]
                 ]
             , Html.section [ A.class "panel" ]
-                [ Html.h2 [] [ Html.text "Start a room" ]
-                , Html.p [ A.class "hint" ] [ Html.text "You'll be its PM: you set the stories, reveal, and record the estimates." ]
-                , picker "Deck"
-                    (Array.map (\deck -> { label = Deck.title deck, chosen = model.deck == deck, msg = DeckPicked deck }) Deck.all)
+                [ Html.h2 [] [ Html.text (t "lobby.startTitle") ]
+                , Html.p [ A.class "hint" ] [ Html.text (t "lobby.startHint") ]
+                , picker (t "lobby.deck")
+                    (Array.map (\deck -> { label = I18n.deckName model.i18n deck, chosen = model.deck == deck, msg = DeckPicked deck }) Deck.all)
                 , Html.p [ A.class "deck-preview" ] [ Html.text (String.join " " (Deck.cards model.deck)) ]
-                , Html.button [ E.onClick CreateRoom ] [ Html.text "Start" ]
+                , Html.button [ E.onClick CreateRoom ] [ Html.text (t "lobby.start") ]
                 ]
             ]
         ]
@@ -560,6 +835,9 @@ picker title options =
 roomView : Model -> InRoomState -> Html Msg
 roomView model r =
     let
+        i18n =
+            model.i18n
+
         room =
             r.room
 
@@ -570,20 +848,20 @@ roomView model r =
             me |> Maybe.map .role |> Maybe.withDefault Observer
     in
     Html.div [ A.class "room" ]
-        [ storyView myRole r
-        , Html.div [ A.class "table" ] (Array.map (seat room) room.members)
+        [ storyView i18n myRole r
+        , Html.div [ A.class "table" ] (Array.map (seat i18n room) room.members)
         , if room.phase == Revealed then
-            tallyView room
+            tallyView i18n room
 
           else
-            votingProgress room
+            votingProgress i18n room
         , if myRole == Engineer then
-            hand room me
+            hand i18n room me
 
           else
             Html.text ""
         , if myRole == Pm then
-            pmControls r
+            pmControls i18n r
 
           else
             Html.text ""
@@ -591,11 +869,11 @@ roomView model r =
         ]
 
 
-storyView : Role -> InRoomState -> Html Msg
-storyView role r =
+storyView : I18n -> Role -> InRoomState -> Html Msg
+storyView i18n role r =
     let
         round =
-            "Story " ++ String.fromInt r.room.round
+            I18n.tr i18n "room.story" [ { placeholder = "number", replacement = String.fromInt r.room.round } ]
     in
     Html.div [ A.class "story" ]
         (if role == Pm then
@@ -603,7 +881,7 @@ storyView role r =
                 [ Html.span [] [ Html.text round ]
                 , Html.input
                     [ A.value r.label
-                    , A.placeholder "PROJ-142 Login page (optional)"
+                    , A.placeholder (I18n.t i18n "room.storyPlaceholder")
                     , E.onInput LabelChanged
                     , E.onBlur (Do (SetLabel { label = r.label }))
                     ]
@@ -616,7 +894,7 @@ storyView role r =
             , Html.h2 []
                 [ Html.text
                     (if r.room.label == "" then
-                        "Untitled story"
+                        I18n.t i18n "room.untitled"
 
                      else
                         r.room.label
@@ -628,8 +906,8 @@ storyView role r =
 
 {-| The round's voting so far, for everyone to see: how many engineers have
 voted, a bar that fills as they do, and who is still to vote. -}
-votingProgress : View -> Html Msg
-votingProgress room =
+votingProgress : I18n -> View -> Html Msg
+votingProgress i18n room =
     let
         p =
             Room.progress room
@@ -639,7 +917,7 @@ votingProgress room =
                 |> Array.map .name
     in
     if p.engineers == 0 then
-        Html.p [ A.class "status" ] [ Html.text "Waiting for engineers to join. Share the invite link." ]
+        Html.p [ A.class "status" ] [ Html.text (I18n.t i18n "progress.noEngineers") ]
 
     else
         Html.div [ A.class "progress" ]
@@ -651,43 +929,28 @@ votingProgress room =
                     []
                 ]
             , Html.p [ A.class "status" ]
-                [ Html.strong [] [ Html.text (String.fromInt p.voted ++ " of " ++ String.fromInt p.engineers ++ " voted") ]
+                [ Html.strong []
+                    [ Html.text
+                        (I18n.tr i18n
+                            "progress.voted"
+                            [ { placeholder = "voted", replacement = String.fromInt p.voted }
+                            , { placeholder = "engineers", replacement = String.fromInt p.engineers }
+                            ]
+                        )
+                    ]
                 , Html.text
                     (if Array.isEmpty waiting then
                         ""
 
                      else
-                        ". Waiting for " ++ names waiting ++ "."
+                        I18n.tr i18n "progress.waitingFor" [ { placeholder = "names", replacement = I18n.names i18n waiting } ]
                     )
                 ]
             ]
 
 
-{-| "Ann", "Ann and Bo", "Ann, Bo and Cy", or "Ann, Bo and 3 others". -}
-names : Array String -> String
-names all =
-    let
-        count =
-            Array.length all
-    in
-    if count <= 3 then
-        when Array.popLast all is
-            Just popped ->
-                if Array.isEmpty popped.initial then
-                    popped.last
-
-                else
-                    String.join ", " popped.initial ++ " and " ++ popped.last
-
-            Nothing ->
-                ""
-
-    else
-        String.join ", " (Array.takeFirst 2 all) ++ " and " ++ String.fromInt (count - 2) ++ " others"
-
-
-seat : View -> MemberView -> Html Msg
-seat room m =
+seat : I18n -> View -> MemberView -> Html Msg
+seat i18n room m =
     Html.div
         [ A.classList
             [ { name = "seat", on = True }
@@ -712,29 +975,34 @@ seat room m =
         , Html.div [ A.class "who" ] [ Html.text m.name ]
         , Html.div [ A.class "role" ]
             [ Html.text
-                (when m.role is
-                    Pm ->
-                        "PM"
+                (I18n.t i18n
+                    (when m.role is
+                        Pm ->
+                            "role.pm"
 
-                    Engineer ->
-                        if m.connected then
-                            "Engineer"
+                        Engineer ->
+                            if m.connected then
+                                "role.engineer"
 
-                        else
-                            "Engineer, away"
+                            else
+                                "role.engineerAway"
 
-                    Observer ->
-                        "Observer"
+                        Observer ->
+                            "role.observer"
+                    )
                 )
             ]
         ]
 
 
-tallyView : View -> Html Msg
-tallyView room =
+tallyView : I18n -> View -> Html Msg
+tallyView i18n room =
     let
         counted =
             Summary.tally room.deck (revealedCards room)
+
+        spread =
+            Summary.spread (I18n.summaryWords i18n) counted
 
         most =
             Array.foldl (\c m -> max c.count m) 1 counted.counts
@@ -742,11 +1010,14 @@ tallyView room =
     Html.div [ A.class "tally" ]
         [ Html.p [ A.class "verdict" ]
             [ Html.text
-                (if counted.consensus then
-                    "Everyone agrees: " ++ Summary.spread counted
+                (I18n.tr i18n
+                    (if counted.consensus then
+                        "tally.agree"
 
-                 else
-                    "Spread: " ++ Summary.spread counted
+                     else
+                        "tally.spread"
+                    )
+                    [ { placeholder = "spread", replacement = spread } ]
                 )
             ]
         , Html.div [ A.class "bars" ]
@@ -763,8 +1034,8 @@ tallyView room =
         ]
 
 
-hand : View -> Maybe MemberView -> Html Msg
-hand room me =
+hand : I18n -> View -> Maybe MemberView -> Html Msg
+hand i18n room me =
     let
         mine =
             when me |> Maybe.map .vote is
@@ -782,7 +1053,7 @@ hand room me =
             Html.text ""
 
           else
-            turnPrompt (Room.progress room)
+            turnPrompt i18n (Room.progress room)
         , Html.div [ A.class "hand" ]
             (Array.map
                 (\card ->
@@ -807,26 +1078,36 @@ hand room me =
 {-| What an engineer who has not voted yet is told, more urgently the fewer
 are left. `Room.remaining` is never negative, which a `Progress` guarantees,
 so there is no case for it here. -}
-turnPrompt : Room.Progress -> Html Msg
-turnPrompt p =
+turnPrompt : I18n -> Room.Progress -> Html Msg
+turnPrompt i18n p =
     let
         left =
             Room.remaining p
     in
     if p.voted == 0 then
-        Html.p [ A.class "turn" ] [ Html.text "Pick a card. Nobody sees it until everyone has voted." ]
+        Html.p [ A.class "turn" ] [ Html.text (I18n.t i18n "turn.first") ]
 
     else if left == 1 then
-        Html.p [ A.class "turn urgent" ] [ Html.text "Everyone else has voted. They're waiting for you." ]
+        Html.p [ A.class "turn urgent" ] [ Html.text (I18n.t i18n "turn.last") ]
 
     else
         Html.p [ A.class "turn soon" ]
-            [ Html.text (String.fromInt p.voted ++ " of " ++ String.fromInt p.engineers ++ " have voted. Your turn.") ]
+            [ Html.text
+                (I18n.tr i18n
+                    "turn.soon"
+                    [ { placeholder = "voted", replacement = String.fromInt p.voted }
+                    , { placeholder = "engineers", replacement = String.fromInt p.engineers }
+                    ]
+                )
+            ]
 
 
-pmControls : InRoomState -> Html Msg
-pmControls r =
+pmControls : I18n -> InRoomState -> Html Msg
+pmControls i18n r =
     let
+        t =
+            I18n.t i18n
+
         room =
             r.room
 
@@ -835,7 +1116,7 @@ pmControls r =
     in
     Html.div [ A.class "panel controls" ]
         (if room.phase == Revealed then
-            [ Html.h2 [] [ Html.text "Record the estimate" ]
+            [ Html.h2 [] [ Html.text (t "pm.recordTitle") ]
             , Html.div [ A.class "options" ]
                 (Array.map
                     (\e ->
@@ -848,23 +1129,24 @@ pmControls r =
                     (Deck.estimates room.deck)
                 )
             , Html.div [ A.class "actions" ]
-                [ Html.button [ E.onClick (Do (Accept { estimate = r.estimate })) ] [ Html.text ("Record " ++ r.estimate ++ " and go to the next story") ]
-                , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text "Vote again" ]
+                [ Html.button [ E.onClick (Do (Accept { estimate = r.estimate })) ]
+                    [ Html.text (I18n.tr i18n "pm.record" [ { placeholder = "estimate", replacement = r.estimate } ]) ]
+                , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text (t "pm.voteAgain") ]
                 ]
             ]
 
          else
             [ Html.div [ A.class "actions" ]
-                [ Html.button [ E.onClick (Do Reveal) ] [ Html.text "Reveal now" ]
-                , Html.button [ A.class "quiet", A.disabled (not anyVotes), E.onClick (Do Revote) ] [ Html.text "Clear the votes" ]
+                [ Html.button [ E.onClick (Do Reveal) ] [ Html.text (t "pm.revealNow") ]
+                , Html.button [ A.class "quiet", A.disabled (not anyVotes), E.onClick (Do Revote) ] [ Html.text (t "pm.clearVotes") ]
                 ]
-            , picker "Deck"
+            , picker (t "lobby.deck")
                 (Array.map
-                    (\deck -> { label = Deck.title deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
+                    (\deck -> { label = I18n.deckName i18n deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
                     Deck.all
                 )
             , if anyVotes then
-                Html.p [ A.class "hint" ] [ Html.text "The deck can change before anyone votes." ]
+                Html.p [ A.class "hint" ] [ Html.text (t "pm.deckHint") ]
 
               else
                 Html.text ""
@@ -874,14 +1156,18 @@ pmControls r =
 
 historyView : Model -> View -> Html Msg
 historyView model room =
+    let
+        t =
+            I18n.t model.i18n
+    in
     Html.section [ A.class "panel history" ]
-        [ Html.h2 [] [ Html.text "Estimated so far" ]
+        [ Html.h2 [] [ Html.text (t "history.title") ]
         , if Array.isEmpty room.history then
-            Html.p [ A.class "hint" ] [ Html.text "Nothing yet. The PM records each story's estimate after the reveal." ]
+            Html.p [ A.class "hint" ] [ Html.text (t "history.empty") ]
 
           else
             Html.table []
-                [ Html.thead [] [ Html.tr [] [ th "#", th "Story", th "Estimate", th "Votes" ] ]
+                [ Html.thead [] [ Html.tr [] [ th (t "history.number"), th (t "history.story"), th (t "history.estimate"), th (t "history.votes") ] ]
                 , Html.tbody []
                     (Array.map
                         (\e ->
@@ -889,7 +1175,7 @@ historyView model room =
                                 [ td (String.fromInt e.number)
                                 , td
                                     (if e.label == "" then
-                                        "Story " ++ String.fromInt e.number
+                                        I18n.tr model.i18n "room.story" [ { placeholder = "number", replacement = String.fromInt e.number } ]
 
                                      else
                                         e.label
@@ -904,23 +1190,23 @@ historyView model room =
         , Html.div [ A.class "export" ]
             [ Html.label [ A.class "check" ]
                 [ Html.input [ A.type_ "checkbox", A.checked model.withVotes, E.onCheck VotesToggled ] []
-                , Html.text " Include each person's vote"
+                , Html.text (" " ++ t "history.includeVotes")
                 ]
-            , Html.button [ A.disabled (Array.isEmpty room.history), E.onClick CopySummary ] [ Html.text "Copy summary" ]
-            , Html.button [ A.class "quiet", A.disabled (Array.isEmpty room.history), E.onClick DownloadCsv ] [ Html.text "Download CSV" ]
+            , Html.button [ A.disabled (Array.isEmpty room.history), E.onClick CopySummary ] [ Html.text (t "history.copy") ]
+            , Html.button [ A.class "quiet", A.disabled (Array.isEmpty room.history), E.onClick DownloadCsv ] [ Html.text (t "history.download") ]
             ]
-        , Html.p [ A.class "hint" ] [ Html.text "The room keeps these only while it is open, and closes 30 minutes after everyone leaves. Copy or download them before you go." ]
+        , Html.p [ A.class "hint" ] [ Html.text (t "history.keep") ]
         ]
 
 
 th : String -> Html msg
-th text =
-    Html.th [] [ Html.text text ]
+th label =
+    Html.th [] [ Html.text label ]
 
 
 td : String -> Html msg
-td text =
-    Html.td [] [ Html.text text ]
+td label =
+    Html.td [] [ Html.text label ]
 
 
 -- EXTERNS (src/Ext/Page.js)
@@ -952,6 +1238,34 @@ savedName : Task x String
 
 @extern(js, "Page", "saveName")
 saveName : String -> Task x {}
+
+
+@extern(js, "Page", "savedLanguage")
+savedLanguage : Task x String
+
+
+@extern(js, "Page", "saveLanguage")
+saveLanguage : String -> Task x {}
+
+
+@extern(js, "Page", "browserLanguages")
+browserLanguages : Task x (Array String)
+
+
+@extern(js, "Page", "showLanguage")
+showLanguage : String -> Task x {}
+
+
+@extern(js, "Page", "savedTheme")
+savedTheme : Task x String
+
+
+@extern(js, "Page", "setTheme")
+setTheme : String -> Task x {}
+
+
+@extern(js, "Page", "fetchText")
+fetchText : String -> Task String String
 
 
 @extern(js, "Page", "setTitle")

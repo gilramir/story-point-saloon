@@ -1,8 +1,8 @@
 module ProtocolTests exposing (suite)
 
 import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Protocol as Protocol exposing (ClientMessage(..), ServerMessage(..))
-import Ballpark.Room as Room exposing (Action(..), Role(..))
+import Ballpark.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
+import Ballpark.Room as Room exposing (Action(..), Refusal(..), Role(..))
 import Expect
 import Fixture exposing (crew, done)
 import Task
@@ -65,9 +65,29 @@ suite =
                 )
         , U.test "a refusal comes back as itself" <| \_ ->
             Task.succeed
-                (Expect.equal (Ok (Refused { why = "only the PM can do that" }))
-                    (Protocol.decodeServer (Protocol.encodeServer (Refused { why = "only the PM can do that" })))
+                (Expect.equal (Ok (Refused (NoSuchCard { card = "XL" })))
+                    (Protocol.decodeServer (Protocol.encodeServer (Refused (NoSuchCard { card = "XL" }))))
                 )
+        , U.test "every refusal comes back as itself" <|
+            \_ ->
+                let
+                    refusals =
+                        [ NotInRoom
+                        , PmOnly
+                        , EngineersOnly
+                        , AlreadyRevealed
+                        , NoSuchCard { card = "XL" }
+                        , RevealFirst
+                        , NoSuchEstimate { estimate = "?" }
+                        , DeckLocked
+                        , AlreadyJoined
+                        , NotUnderstood
+                        ]
+                in
+                Task.succeed
+                    (Expect.equal (Array.map (\r -> Ok (Refused r)) refusals)
+                        (Array.map (\r -> Protocol.decodeServer (Protocol.encodeServer (Refused r))) refusals)
+                    )
         , U.test "a message that is not one says why" <| \_ ->
             Task.succeed
                 (Expect.equal [ True, True ]
@@ -77,7 +97,7 @@ suite =
                 )
         , U.test "names are trimmed and 1 to 40 characters" <| \_ ->
             Task.succeed
-                (Expect.equal [ Ok "Ann", Err "enter your name", Err "a name is at most 40 characters" ]
+                (Expect.equal [ Ok "Ann", Err NoName, Err NameTooLong ]
                     [ Protocol.cleanName "  Ann ", Protocol.cleanName "   ", Protocol.cleanName (String.repeat 41 "a") ]
                 )
         ]

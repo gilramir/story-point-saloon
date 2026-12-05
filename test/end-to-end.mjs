@@ -84,11 +84,15 @@ const send = (p, msg) => p.socket.send(JSON.stringify(msg));
 const state = (test) => (m) => m.type === "state" && test(m.room);
 const named = (room, name) => room.members.find((m) => m.name === name);
 
-await check("the server serves the page and its program", async () => {
+await check("the server serves the page, its program and its translations", async () => {
   const html = await (await fetch(base + "/")).text();
   assert.match(html, /<script src="main.js"><\/script>/);
   const js = await fetch(base + "/main.js");
   assert.equal(js.status, 200);
+  for (const code of ["en", "es"]) {
+    const words = await (await fetch(`${base}/locales/${code}.json`)).json();
+    assert.equal(typeof words.lobby.join, "string");
+  }
 });
 
 const pm = await page({ type: "create", token: "e2e-pat", name: "Pat", deck: "fibonacci" });
@@ -127,7 +131,7 @@ await check("a hidden vote reaches only its voter", async () => {
 await check("only the PM reveals", async () => {
   send(ann, { type: "reveal" });
   const refused = await next(ann, (m) => m.type === "refused", "a refusal");
-  assert.equal(refused.why, "only the PM can do that");
+  assert.equal(refused.code, "pm-only");
 });
 
 await check("the last engineer's vote reveals every card to everyone", async () => {
@@ -162,13 +166,13 @@ await check("a room that does not exist closes the connection with why", async (
   const lost = await page({ type: "join", code: "ZZZZZZ", token: "e2e-x", name: "X", role: "engineer" });
   const c = await closed(lost);
   assert.equal(c.code, 4404);
-  assert.match(c.reason, /There is no room ZZZZZZ/);
+  assert.equal(c.reason, "no-room");
 });
 
 await check("a name that is empty is refused", async () => {
   const blank = await page({ type: "create", token: "e2e-y", name: "   ", deck: "tshirt" });
   const c = await closed(blank);
-  assert.deepEqual(c, { code: 4400, reason: "enter your name" });
+  assert.deepEqual(c, { code: 4400, reason: "no-name" });
 });
 
 for (const p of [pm, bo, oz]) p.socket.close();

@@ -7,3 +7,4 @@ cd "$root/web"
 mkdir -p out
 geng make Main --output=out/main.js
 cp static/index.html out/
+rm -rf out/locales && cp -r static/locales out/locales

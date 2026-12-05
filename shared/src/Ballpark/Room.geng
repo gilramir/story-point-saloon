@@ -6,6 +6,7 @@ module Ballpark.Room exposing
     , Name
     , Phase(..)
     , Progress
+    , Refusal(..)
     , Role(..)
     , Room
     , Shown(..)
@@ -45,7 +46,7 @@ their role and their vote. The token is never shown to anyone else; the
 others know them by a number.
 
 @docs Room, new, Role, roleName, roleFromName, Name, Member, Phase, Estimated
-@docs join, leave, Action, act, connectedCount
+@docs join, leave, Action, act, Refusal, connectedCount
 @docs View, MemberView, Shown, viewFor, Progress, progress, remaining
 
 -}
@@ -247,14 +248,31 @@ type Action
     | SwitchDeck { deck : Deck }
 
 
+{-| Why the room refused an action. It is a code, not a sentence, so each
+page says it in its own language. `AlreadyJoined` and `NotUnderstood` are
+the server's own, for a page that sends something out of turn or that it
+cannot read. -}
+type Refusal
+    = NotInRoom
+    | PmOnly
+    | EngineersOnly
+    | AlreadyRevealed
+    | NoSuchCard { card : String }
+    | RevealFirst
+    | NoSuchEstimate { estimate : String }
+    | DeckLocked
+    | AlreadyJoined
+    | NotUnderstood
+
+
 {-| A member acts. The answer is the room after it, or why the room refused:
 an action for another role, a card the deck does not have, a vote after the
 reveal, a deck switch once someone has voted. -}
-act : Int -> Action -> Room -> Result String Room
+act : Int -> Action -> Room -> Result Refusal Room
 act id action room =
     when Array.findFirst (\m -> m.id == id) room.members is
         Nothing ->
-            Err "you are not in this room"
+            Err NotInRoom
 
         Just found ->
             let
@@ -266,25 +284,25 @@ act id action room =
                         done {}
 
                     else
-                        Err "only the PM can do that"
+                        Err PmOnly
             in
             when action is
                 Vote { card } ->
                     if member.role /= Engineer then
-                        Err "only engineers vote"
+                        Err EngineersOnly
 
                     else if room.phase == Revealed then
-                        Err "the votes are already revealed"
+                        Err AlreadyRevealed
 
                     else if not (Deck.isCard room.deck card) then
-                        Err ("there is no " ++ card ++ " card in this deck")
+                        Err (NoSuchCard { card = card })
 
                     else
                         Ok (settle { room | votes = Dict.set id card room.votes })
 
                 Withdraw ->
                     if room.phase == Revealed then
-                        Err "the votes are already revealed"
+                        Err AlreadyRevealed
 
                     else
                         Ok { room | votes = Dict.remove id room.votes }
@@ -299,10 +317,10 @@ act id action room =
                     pmOnly
                         (\_ ->
                             if room.phase /= Revealed then
-                                Err "reveal the votes first"
+                                Err RevealFirst
 
                             else if not (Array.member estimate (Deck.estimates room.deck)) then
-                                Err ("there is no " ++ estimate ++ " estimate in this deck")
+                                Err (NoSuchEstimate { estimate = estimate })
 
                             else
                                 Ok (nextRound (record estimate room))
@@ -315,7 +333,7 @@ act id action room =
                     pmOnly
                         (\_ ->
                             if not (Dict.isEmpty room.votes) || room.phase == Revealed then
-                                Err "switch the deck before anyone votes"
+                                Err DeckLocked
 
                             else
                                 Ok { room | deck = deck }

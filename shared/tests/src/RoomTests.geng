@@ -1,7 +1,7 @@
 module RoomTests exposing (suite)
 
 import Ballpark.Deck exposing (Deck(..))
-import Ballpark.Room as Room exposing (Action(..), Phase(..), Role(..), Room, Shown(..))
+import Ballpark.Room as Room exposing (Action(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
 import Expect
 import Fixture exposing (crew, done)
 import Task
@@ -24,7 +24,7 @@ shown you room =
     Array.map .vote (Room.viewFor you room).members
 
 
-phaseOf : Result String Room -> Result String Phase
+phaseOf : Result Refusal Room -> Result Refusal Phase
 phaseOf =
     Result.map .phase
 
@@ -111,19 +111,19 @@ suite =
         , U.test "only engineers vote" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    [ Err "only engineers vote", Err "only engineers vote" ]
+                    [ Err EngineersOnly, Err EngineersOnly ]
                     [ phaseOf (done [ vote 1 "5" ] crew), phaseOf (done [ vote 4 "5" ] crew) ]
                 )
         , U.test "a card the deck does not have is refused" <| \_ ->
-            Task.succeed (Expect.equal (Err "there is no XL card in this deck") (phaseOf (done [ vote 2 "XL" ] crew)))
+            Task.succeed (Expect.equal (Err (NoSuchCard { card = "XL" })) (phaseOf (done [ vote 2 "XL" ] crew)))
         , U.test "nobody votes after the reveal" <| \_ ->
             Task.succeed
-                (Expect.equal (Err "the votes are already revealed")
+                (Expect.equal (Err AlreadyRevealed)
                     (phaseOf (done [ by 1 Reveal, vote 2 "5" ] crew))
                 )
         , U.test "only the PM reveals, asks for a re-vote, records, labels and switches the deck" <| \_ ->
             Task.succeed
-                (Expect.equal (Array.repeat 5 (Err "only the PM can do that"))
+                (Expect.equal (Array.repeat 5 (Err PmOnly))
                     (Array.map (\action -> phaseOf (done [ by 2 action ] crew))
                         [ Reveal, Revote, Accept { estimate = "5" }, SetLabel { label = "x" }, SwitchDeck { deck = TShirt } ]
                     )
@@ -138,7 +138,7 @@ suite =
         , U.test "an estimate is recorded only after the reveal, and only one of the deck's" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    [ Err "reveal the votes first", Err "there is no ? estimate in this deck" ]
+                    [ Err RevealFirst, Err (NoSuchEstimate { estimate = "?" }) ]
                     [ phaseOf (done [ by 1 (Accept { estimate = "5" }) ] crew)
                     , phaseOf (done [ by 1 Reveal, by 1 (Accept { estimate = "?" }) ] crew)
                     ]
@@ -183,7 +183,7 @@ suite =
         , U.test "the deck switches only before anyone votes" <| \_ ->
             Task.succeed
                 (Expect.equal
-                    [ Ok TShirt, Err "switch the deck before anyone votes" ]
+                    [ Ok TShirt, Err DeckLocked ]
                     [ done [ by 1 (SwitchDeck { deck = TShirt }) ] crew |> Result.map .deck
                     , done [ vote 2 "5", by 1 (SwitchDeck { deck = TShirt }) ] crew |> Result.map .deck
                     ]
@@ -208,5 +208,5 @@ suite =
                                 )
                         )
                     )
-        , U.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err "you are not in this room") (phaseOf (done [ vote 9 "5" ] crew)))
+        , U.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err NotInRoom) (phaseOf (done [ vote 9 "5" ] crew)))
         ]

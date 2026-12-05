@@ -36,6 +36,6 @@ join token name role room =
 
 
 {-| Apply each action in turn, by member id, failing on the first refusal. -}
-done : Array { by : Int, action : Room.Action } -> Room -> Result String Room
+done : Array { by : Int, action : Room.Action } -> Room -> Result Room.Refusal Room
 done steps room =
     Array.foldl (\step result -> Result.andThen (Room.act step.by step.action) result) (Ok room) steps

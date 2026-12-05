@@ -23,14 +23,16 @@ type alias Refusal =
 
 {-| The page's first message: make a room and join it as its PM, or join a
 room by its code. The answer is the room's process and the member's id, or
-the close code and reason to close the connection with. -}
+the close code and reason to close the connection with. A 4xxx close is the
+page's to explain, and its reason is a code the page translates: `no-room`,
+`no-name`, `name-too-long`, `join-first`, `not-understood`. -}
 hello : Pid -> String -> Task Never (Result Refusal { room : Pid, member : Int })
 hello socket text =
     when Protocol.decodeClient text is
         Ok (Create { token, name, deck }) ->
             when Protocol.cleanName name is
-                Err why ->
-                    Task.succeed (Err { code = 4400, why = why })
+                Err problem ->
+                    Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
 
                 Ok clean ->
                     makeRoom 5 { deck = deck, pm = token }
@@ -40,8 +42,8 @@ hello socket text =
 
         Ok (Join { code, token, name, role }) ->
             when Protocol.cleanName name is
-                Err why ->
-                    Task.succeed (Err { code = 4400, why = why })
+                Err problem ->
+                    Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
 
                 Ok clean ->
                     Registry.whereis "rooms-by-code" (Protocol.cleanCode code)
@@ -57,16 +59,16 @@ hello socket text =
                                         Task.succeed
                                             (Err
                                                 { code = 4404
-                                                , why = "There is no room " ++ Protocol.cleanCode code ++ ". A room closes 30 minutes after everyone has left."
+                                                , why = "no-room"
                                                 }
                                             )
                             )
 
         Ok (Act _) ->
-            Task.succeed (Err { code = 4400, why = "join a room first" })
+            Task.succeed (Err { code = 4400, why = "join-first" })
 
-        Err why ->
-            Task.succeed (Err { code = 4400, why = why })
+        Err _ ->
+            Task.succeed (Err { code = 4400, why = "not-understood" })
 
 
 {-| A later message from the page of member `member`, for the room. -}

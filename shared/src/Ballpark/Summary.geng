@@ -1,7 +1,9 @@
 module Ballpark.Summary exposing
     ( Options
     , Tally
+    , Words
     , csv
+    , english
     , markdown
     , spread
     , tally
@@ -18,7 +20,7 @@ unless [`Options`](#Options) asks for it, since not every team wants
 individual votes kept.
 
 @docs Tally, tally, spread
-@docs Options, markdown, csv
+@docs Options, Words, english, markdown, csv
 
 -}
 
@@ -86,53 +88,41 @@ tally deck cards =
     }
 
 
-{-| The spread in words: "5", "3 to 8", or "no estimates". -}
-spread : Tally -> String
-spread counted =
-    when { lowest = counted.lowest, highest = counted.highest } is
-        { lowest = Just low, highest = Just high } ->
-            if low == high then
-                low
-
-            else
-                low ++ " to " ++ high
-
-        _ ->
-            "no estimates"
-
-
-{-| What to put in a summary: each person's vote, or only the spread. -}
-type alias Options =
-    { withVotes : Bool }
-
-
-roundTally : Estimated -> Tally
-roundTally round =
-    tally round.deck (Array.map .card round.votes)
+{-| The words a summary is written in, so the page can write it in the
+reader's language. [`english`](#english) is the default and what the tests
+use; the page builds the others from its translations. -}
+type alias Words =
+    { title : String -> String
+    , story : String
+    , estimate : String
+    , votes : String
+    , round : Int -> String
+    , noStories : String
+    , voteCount : Int -> String
+    , total : { points : Int, stories : Int } -> String
+    , range : { low : String, high : String } -> String
+    , noEstimates : String
+    , deck : Deck -> String
+    , columns : Array String
+    }
 
 
-story : Estimated -> String
-story round =
-    if round.label == "" then
-        "Round " ++ String.fromInt round.number
-
-    else
-        round.label
-
-
-votesText : Options -> Estimated -> String
-votesText options round =
-    if options.withVotes then
-        round.votes
-            |> Array.map (\v -> v.name ++ " " ++ v.card)
-            |> String.join ", "
-
-    else
-        let
-            counted =
-                roundTally round
-        in
-        spread counted ++ " (" ++ plural counted.votes "vote" "votes" ++ ")"
+{-| The summary in English. -}
+english : Words
+english =
+    { title = \code -> "Agile Ballpark: room " ++ code
+    , story = "Story"
+    , estimate = "Estimate"
+    , votes = "Votes"
+    , round = \n -> "Story " ++ String.fromInt n
+    , noStories = "No stories estimated yet."
+    , voteCount = \n -> plural n "vote" "votes"
+    , total = \t -> "Total: " ++ plural t.points "point" "points" ++ " over " ++ plural t.stories "story" "stories" ++ "."
+    , range = \r -> r.low ++ " to " ++ r.high
+    , noEstimates = "no estimates"
+    , deck = Deck.title
+    , columns = [ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ]
+    }
 
 
 plural : Int -> String -> String -> String
@@ -147,26 +137,75 @@ plural n one many =
            )
 
 
+{-| The spread in words: "5", "3 to 8", or "no estimates". -}
+spread : Words -> Tally -> String
+spread words counted =
+    when { lowest = counted.lowest, highest = counted.highest } is
+        { lowest = Just low, highest = Just high } ->
+            if low == high then
+                low
+
+            else
+                words.range { low = low, high = high }
+
+        _ ->
+            words.noEstimates
+
+
+{-| What to put in a summary: each person's vote, or only the spread. -}
+type alias Options =
+    { withVotes : Bool }
+
+
+roundTally : Estimated -> Tally
+roundTally round =
+    tally round.deck (Array.map .card round.votes)
+
+
+story : Words -> Estimated -> String
+story words round =
+    if round.label == "" then
+        words.round round.number
+
+    else
+        round.label
+
+
+votesText : Words -> Options -> Estimated -> String
+votesText words options round =
+    if options.withVotes then
+        round.votes
+            |> Array.map (\v -> v.name ++ " " ++ v.card)
+            |> String.join ", "
+
+    else
+        let
+            counted =
+                roundTally round
+        in
+        spread words counted ++ " (" ++ words.voteCount counted.votes ++ ")"
+
+
 {-| The points of the rounds estimated with a deck of numbers, and how many
 such rounds there were. -}
-total : Array Estimated -> { points : Int, rounds : Int }
+total : Array Estimated -> { points : Int, stories : Int }
 total rounds =
     Array.foldl
         (\round sum ->
             when Deck.points round.deck round.agreed is
                 Just p ->
-                    { points = sum.points + p, rounds = sum.rounds + 1 }
+                    { points = sum.points + p, stories = sum.stories + 1 }
 
                 Nothing ->
                     sum
         )
-        { points = 0, rounds = 0 }
+        { points = 0, stories = 0 }
         rounds
 
 
 {-| The session as a Markdown table, headed by the room's code. -}
-markdown : Options -> String -> Array Estimated -> String
-markdown options code rounds =
+markdown : Words -> Options -> String -> Array Estimated -> String
+markdown words options code rounds =
     let
         cell text =
             text
@@ -178,9 +217,9 @@ markdown options code rounds =
             "| "
                 ++ String.join " | "
                     [ String.fromInt round.number
-                    , cell (story round)
+                    , cell (story words round)
                     , cell round.agreed
-                    , cell (votesText options round)
+                    , cell (votesText words options round)
                     ]
                 ++ " |\n"
 
@@ -188,20 +227,20 @@ markdown options code rounds =
             total rounds
 
         footer =
-            if summed.rounds == 0 then
+            if summed.stories == 0 then
                 ""
 
             else
-                "\nTotal: " ++ plural summed.points "point" "points" ++ " over " ++ plural summed.rounds "story" "stories" ++ ".\n"
+                "\n" ++ words.total summed ++ "\n"
     in
     if Array.isEmpty rounds then
-        "## Agile Ballpark: room " ++ code ++ "\n\nNo stories estimated yet.\n"
+        "## " ++ words.title code ++ "\n\n" ++ words.noStories ++ "\n"
 
     else
         String.join ""
-            [ "## Agile Ballpark: room "
-            , code
-            , "\n\n| # | Story | Estimate | Votes |\n|---|---|---|---|\n"
+            [ "## "
+            , words.title code
+            , "\n\n| # | " ++ String.join " | " [ cell words.story, cell words.estimate, cell words.votes ] ++ " |\n|---|---|---|---|\n"
             , String.join "" (Array.map row rounds)
             , footer
             ]
@@ -210,8 +249,8 @@ markdown options code rounds =
 {-| The session as CSV, a row per round: its number, story, deck, the
 estimate agreed, the lowest and highest estimates, and how many voted. With
 `withVotes`, a column per person follows, in the order they first voted. -}
-csv : Options -> Array Estimated -> String
-csv options rounds =
+csv : Words -> Options -> Array Estimated -> String
+csv words options rounds =
     let
         names =
             if options.withVotes then
@@ -244,8 +283,8 @@ csv options rounds =
             in
             line
                 ([ String.fromInt round.number
-                 , story round
-                 , Deck.title round.deck
+                 , story words round
+                 , words.deck round.deck
                  , round.agreed
                  , Maybe.withDefault "" counted.lowest
                  , Maybe.withDefault "" counted.highest
@@ -260,7 +299,7 @@ csv options rounds =
                         names
                 )
     in
-    line ([ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ] ++ names)
+    line (words.columns ++ names)
         ++ String.join "" (Array.map row rounds)
 
 

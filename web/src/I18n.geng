@@ -1,0 +1,266 @@
+module I18n exposing
+    ( I18n
+    , Language
+    , Text
+    , choose
+    , deckName
+    , decode
+    , english
+    , languages
+    , names
+    , plural
+    , refusal
+    , say
+    , sayWith
+    , summaryWords
+    , t
+    , text
+    , tr
+    )
+
+{-| The page in the reader's language, with `gilramir/gren-i18next`.
+
+Each language is a file of i18next JSON, `web/static/locales/CODE.json`,
+which a translator can edit without reading Geng. The page loads English and
+the reader's language, and looks a key up in the reader's first: a key a
+translation does not have yet falls back to English, never to a bare key.
+
+**Adding a language** is a new file in `web/static/locales/` and a line in
+[`languages`](#languages).
+
+**Which language** is the reader's choice when they have made one, and
+otherwise the first of the browser's preferred languages that the page has,
+`es-MX` counting as `es`; English when none is.
+
+**Plurals** follow i18next's names: a key `voted_one` and `voted_other`,
+chosen by [`plural`](#plural) from its count, which is also given to the text
+as `{{count}}`.
+
+@docs Language, languages, choose
+@docs I18n, english, decode, t, tr, plural, names
+@docs Text, say, sayWith, text
+@docs refusal, deckName, summaryWords
+
+-}
+
+import Ballpark.Deck as Deck exposing (Deck)
+import Ballpark.Room exposing (Refusal(..))
+import Ballpark.Summary as Summary
+import I18Next exposing (Delims(..), Translations)
+import Json.Decode as Decode
+
+
+{-| A language the page has: its code, as the file and `<html lang>` name
+it, and its name in itself, as the picker shows it. -}
+type alias Language =
+    { code : String
+    , name : String
+    }
+
+
+{-| The languages the page has. English is first, and every other falls back
+to it. -}
+languages : Array Language
+languages =
+    [ { code = "en", name = "English" }
+    , { code = "es", name = "Español" }
+    ]
+
+
+{-| The language to show: the reader's choice if they made one the page
+has, else the first of the browser's preferred languages the page has, else
+English. -}
+choose : { chosen : String, preferred : Array String } -> String
+choose { chosen, preferred } =
+    let
+        has code =
+            Array.any (\l -> l.code == code) languages
+
+        base tag =
+            String.split "-" (String.toLower tag) |> Array.first |> Maybe.withDefault ""
+    in
+    if has chosen then
+        chosen
+
+    else
+        Array.map base preferred
+            |> Array.findFirst has
+            |> Maybe.map .value
+            |> Maybe.withDefault "en"
+
+
+{-| The translations the page reads, the reader's language first and English
+last. -}
+type alias I18n =
+    { language : String
+    , translations : Array Translations
+    }
+
+
+{-| English alone, before any file has loaded: every key is shown as itself
+until then, which the page never draws, since it waits for the files. -}
+english : I18n
+english =
+    { language = "en", translations = [] }
+
+
+{-| The page's translations from the files' text: the reader's language's,
+if it is not English, and English's. -}
+decode : { language : String, own : String, english : String } -> Result String I18n
+decode files =
+    let
+        parse json =
+            Decode.decodeString I18Next.translationsDecoder json
+                |> Result.mapError Decode.errorToString
+    in
+    parse files.english
+        |> Result.andThen
+            (\en ->
+                if files.language == "en" then
+                    Ok { language = "en", translations = [ en ] }
+
+                else
+                    parse files.own
+                        |> Result.map (\own -> { language = files.language, translations = [ own, en ] })
+            )
+
+
+{-| The text of a key. -}
+t : I18n -> String -> String
+t i18n key =
+    I18Next.tf i18n.translations key
+
+
+{-| The text of a key with its `{{placeholders}}` filled in. -}
+tr : I18n -> String -> Array { placeholder : String, replacement : String } -> String
+tr i18n key values =
+    I18Next.trf i18n.translations Curly key values
+
+
+{-| The text of `key_one` or `key_other` for the count, with `{{count}}` and
+the other placeholders filled in. -}
+plural : I18n -> String -> Int -> Array { placeholder : String, replacement : String } -> String
+plural i18n key count values =
+    tr i18n
+        (if count == 1 then
+            key ++ "_one"
+
+         else
+            key ++ "_other"
+        )
+        (Array.pushFirst { placeholder = "count", replacement = String.fromInt count } values)
+
+
+{-| A list of names as a sentence says it: "Ann", "Ann and Bo", "Ann, Bo and
+Cy", or "Ann, Bo and 3 others". -}
+names : I18n -> Array String -> String
+names i18n all =
+    let
+        count =
+            Array.length all
+    in
+    if count > 3 then
+        plural i18n "list.others" (count - 2) [ { placeholder = "list", replacement = String.join ", " (Array.takeFirst 2 all) } ]
+
+    else
+        when Array.popLast all is
+            Just popped ->
+                if Array.isEmpty popped.initial then
+                    popped.last
+
+                else
+                    tr i18n "list.and" [ { placeholder = "list", replacement = String.join ", " popped.initial }, { placeholder = "last", replacement = popped.last } ]
+
+            Nothing ->
+                ""
+
+
+{-| Something to say that is kept until it is shown, rather than its text,
+so a note on the page changes language with the page. -}
+type alias Text =
+    { key : String
+    , values : Array { placeholder : String, replacement : String }
+    }
+
+
+say : String -> Text
+say key =
+    { key = key, values = [] }
+
+
+sayWith : String -> Array { placeholder : String, replacement : String } -> Text
+sayWith key values =
+    { key = key, values = values }
+
+
+text : I18n -> Text -> String
+text i18n said =
+    tr i18n said.key said.values
+
+
+{-| Why the room refused an action, to say. -}
+refusal : Refusal -> Text
+refusal why =
+    when why is
+        NotInRoom ->
+            say "refusal.notInRoom"
+
+        PmOnly ->
+            say "refusal.pmOnly"
+
+        EngineersOnly ->
+            say "refusal.engineersOnly"
+
+        AlreadyRevealed ->
+            say "refusal.alreadyRevealed"
+
+        NoSuchCard { card } ->
+            sayWith "refusal.noSuchCard" [ { placeholder = "card", replacement = card } ]
+
+        RevealFirst ->
+            say "refusal.revealFirst"
+
+        NoSuchEstimate { estimate } ->
+            sayWith "refusal.noSuchEstimate" [ { placeholder = "estimate", replacement = estimate } ]
+
+        DeckLocked ->
+            say "refusal.deckLocked"
+
+        AlreadyJoined ->
+            say "refusal.alreadyJoined"
+
+        NotUnderstood ->
+            say "refusal.notUnderstood"
+
+
+deckName : I18n -> Deck -> String
+deckName i18n deck =
+    t i18n ("deck." ++ Deck.name deck)
+
+
+{-| The summary's words in the page's language. -}
+summaryWords : I18n -> Summary.Words
+summaryWords i18n =
+    let
+        column key =
+            t i18n ("summary.columns." ++ key)
+    in
+    { title = \code -> tr i18n "summary.title" [ { placeholder = "code", replacement = code } ]
+    , story = t i18n "summary.story"
+    , estimate = t i18n "summary.estimate"
+    , votes = t i18n "summary.votes"
+    , round = \n -> tr i18n "summary.round" [ { placeholder = "number", replacement = String.fromInt n } ]
+    , noStories = t i18n "summary.noStories"
+    , voteCount = \n -> plural i18n "summary.voteCount" n []
+    , total =
+        \sum ->
+            tr i18n
+                "summary.total"
+                [ { placeholder = "points", replacement = plural i18n "summary.points" sum.points [] }
+                , { placeholder = "stories", replacement = plural i18n "summary.stories" sum.stories [] }
+                ]
+    , range = \r -> tr i18n "summary.range" [ { placeholder = "low", replacement = r.low }, { placeholder = "high", replacement = r.high } ]
+    , noEstimates = t i18n "summary.noEstimates"
+    , deck = deckName i18n
+    , columns = Array.map column [ "round", "story", "deck", "estimate", "lowest", "highest", "votes" ]
+    }

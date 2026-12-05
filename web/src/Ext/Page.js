@@ -55,6 +55,56 @@ function saveName(name, succeed, fail) {
   succeed({});
 }
 
+// The language chosen in this browser: a code, or "" for the browser's own.
+function savedLanguage(succeed, fail) {
+  var code = "";
+  try { code = localStorage.getItem("agile-ballpark-language") || ""; } catch (e) {}
+  succeed(code);
+}
+
+function saveLanguage(code, succeed, fail) {
+  try {
+    if (code) localStorage.setItem("agile-ballpark-language", code);
+    else localStorage.removeItem("agile-ballpark-language");
+  } catch (e) {}
+  succeed({});
+}
+
+// The browser's preferred languages, most preferred first ("es-MX", "en").
+function browserLanguages(succeed, fail) {
+  var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || "en"];
+  succeed(Array.prototype.slice.call(list));
+}
+
+// The language the page is shown in, for the browser and screen readers.
+function showLanguage(code, succeed, fail) {
+  document.documentElement.lang = code;
+  succeed({});
+}
+
+// The theme chosen in this browser: "auto", "light" or "dark". index.html
+// reads it too, before the page is drawn, so it never flashes the wrong one.
+function savedTheme(succeed, fail) {
+  var theme = "auto";
+  try { theme = localStorage.getItem("agile-ballpark-theme") || "auto"; } catch (e) {}
+  succeed(theme);
+}
+
+function setTheme(theme, succeed, fail) {
+  try { localStorage.setItem("agile-ballpark-theme", theme); } catch (e) {}
+  if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+  else document.documentElement.removeAttribute("data-theme");
+  succeed({});
+}
+
+// A text file beside the page: a translation.
+function fetchText(url, succeed, fail) {
+  fetch(url).then(function (response) {
+    if (!response.ok) { fail(url + ": " + response.status); return; }
+    return response.text().then(succeed);
+  }, function (e) { fail(url + ": " + e.message); });
+}
+
 // The tab's title.
 function setTitle(title, succeed, fail) {
   document.title = title;

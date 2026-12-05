@@ -1,5 +1,6 @@
 module Ballpark.Protocol exposing
     ( ClientMessage(..)
+    , NameProblem(..)
     , ServerMessage(..)
     , cleanCode
     , cleanName
@@ -7,6 +8,7 @@ module Ballpark.Protocol exposing
     , decodeServer
     , encodeClient
     , encodeServer
+    , nameProblemCode
     )
 
 {-| The messages between the page and the server, over a WebSocket, as JSON
@@ -21,12 +23,12 @@ sees it ([`State`](#ServerMessage)), and an action it refuses with why
 
 @docs ClientMessage, encodeClient, decodeClient
 @docs ServerMessage, encodeServer, decodeServer
-@docs cleanName, cleanCode
+@docs cleanName, NameProblem, nameProblemCode, cleanCode
 
 -}
 
 import Ballpark.Deck as Deck exposing (Deck)
-import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Name, Phase(..), Role, Shown(..), View)
+import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Name, Phase(..), Refusal(..), Role, Shown(..), View)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode exposing (Value)
 
@@ -41,24 +43,42 @@ type ClientMessage
 {-| What the server says. -}
 type ServerMessage
     = State View
-    | Refused { why : String }
+    | Refused Refusal
+
+
+{-| What is wrong with a name: nothing there, or more than 40 characters. -}
+type NameProblem
+    = NoName
+    | NameTooLong
+
+
+{-| The problem as a code, which the server closes a connection with and
+the page translates. -}
+nameProblemCode : NameProblem -> String
+nameProblemCode problem =
+    when problem is
+        NoName ->
+            "no-name"
+
+        NameTooLong ->
+            "name-too-long"
 
 
 {-| A person's name as the room shows it: trimmed, and checked to be 1 to 40
 characters. This is the one place a `String` becomes a
 [`Room.Name`](Ballpark-Room#Name): the two tests are what the compiler reads
 to prove the `Ok` is one. -}
-cleanName : String -> Result String Name
+cleanName : String -> Result NameProblem Name
 cleanName raw =
     let
         name =
             String.trim raw
     in
     if String.count name < 1 then
-        Err "enter your name"
+        Err NoName
 
     else if String.count name > 40 then
-        Err "a name is at most 40 characters"
+        Err NameTooLong
 
     else
         Ok name
@@ -218,8 +238,8 @@ encodeServer message =
             State view ->
                 tagged "state" [ { key = "room", value = encodeView view } ]
 
-            Refused { why } ->
-                tagged "refused" [ { key = "why", value = Encode.string why } ]
+            Refused refusal ->
+                tagged "refused" (encodeRefusal refusal)
         )
 
 
@@ -290,7 +310,7 @@ decodeServer text =
                             Decode.map State (Decode.field "room" viewDecoder)
 
                         "refused" ->
-                            Decode.map (\why -> Refused { why = why }) (Decode.field "why" Decode.string)
+                            Decode.map Refused (Decode.field "code" Decode.string |> Decode.andThen refusalDecoder)
 
                         _ ->
                             Decode.fail ("no message named " ++ kind)
@@ -374,3 +394,79 @@ estimatedDecoder =
                 )
             )
         )
+
+
+{-| A refusal as `"code"` and, for a card or an estimate, which. -}
+encodeRefusal : Refusal -> Array { key : String, value : Value }
+encodeRefusal refusal =
+    let
+        code c =
+            [ { key = "code", value = Encode.string c } ]
+    in
+    when refusal is
+        NotInRoom ->
+            code "not-in-room"
+
+        PmOnly ->
+            code "pm-only"
+
+        EngineersOnly ->
+            code "engineers-only"
+
+        AlreadyRevealed ->
+            code "already-revealed"
+
+        NoSuchCard { card } ->
+            code "no-such-card" ++ [ { key = "card", value = Encode.string card } ]
+
+        RevealFirst ->
+            code "reveal-first"
+
+        NoSuchEstimate { estimate } ->
+            code "no-such-estimate" ++ [ { key = "estimate", value = Encode.string estimate } ]
+
+        DeckLocked ->
+            code "deck-locked"
+
+        AlreadyJoined ->
+            code "already-joined"
+
+        NotUnderstood ->
+            code "not-understood"
+
+
+refusalDecoder : String -> Decoder Refusal
+refusalDecoder code =
+    when code is
+        "not-in-room" ->
+            Decode.succeed NotInRoom
+
+        "pm-only" ->
+            Decode.succeed PmOnly
+
+        "engineers-only" ->
+            Decode.succeed EngineersOnly
+
+        "already-revealed" ->
+            Decode.succeed AlreadyRevealed
+
+        "no-such-card" ->
+            Decode.map (\card -> NoSuchCard { card = card }) (Decode.field "card" Decode.string)
+
+        "reveal-first" ->
+            Decode.succeed RevealFirst
+
+        "no-such-estimate" ->
+            Decode.map (\estimate -> NoSuchEstimate { estimate = estimate }) (Decode.field "estimate" Decode.string)
+
+        "deck-locked" ->
+            Decode.succeed DeckLocked
+
+        "already-joined" ->
+            Decode.succeed AlreadyJoined
+
+        "not-understood" ->
+            Decode.succeed NotUnderstood
+
+        _ ->
+            Decode.fail ("no refusal named " ++ code)

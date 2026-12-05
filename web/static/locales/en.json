@@ -1,0 +1,144 @@
+{
+  "app": {
+    "name": "Agile Ballpark",
+    "footer": "Written in Geng: one set of rules, compiled for the BEAM and for the browser."
+  },
+  "settings": {
+    "theme": "Theme",
+    "themeAuto": "Auto",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "language": "Language",
+    "languageAuto": "Auto"
+  },
+  "lobby": {
+    "lead": "Estimate stories together. Everyone picks a card; nobody sees the others until the last engineer has voted.",
+    "yourName": "Your name",
+    "namePlaceholder": "e.g. Ann",
+    "joinTitle": "Join a room",
+    "roomCode": "Room code",
+    "as": "As",
+    "join": "Join",
+    "startTitle": "Start a room",
+    "startHint": "You'll be its PM: you set the stories, reveal, and record the estimates.",
+    "deck": "Deck",
+    "start": "Start"
+  },
+  "role": {
+    "pm": "PM",
+    "engineer": "Engineer",
+    "engineerAway": "Engineer, away",
+    "observer": "Observer"
+  },
+  "deck": {
+    "fibonacci": "Fibonacci",
+    "tshirt": "T-shirt sizes",
+    "powers": "Powers of two"
+  },
+  "room": {
+    "room": "Room",
+    "copyInvite": "Copy invite link",
+    "story": "Story {{number}}",
+    "storyPlaceholder": "PROJ-142 Login page (optional)",
+    "untitled": "Untitled story",
+    "connecting": "Connecting…",
+    "joining": "Joining…",
+    "reconnect": "Reconnect"
+  },
+  "progress": {
+    "noEngineers": "Waiting for engineers to join. Share the invite link.",
+    "voted": "{{voted}} of {{engineers}} voted",
+    "waitingFor": ". Waiting for {{names}}."
+  },
+  "list": {
+    "and": "{{list}} and {{last}}",
+    "others_one": "{{list}} and {{count}} other",
+    "others_other": "{{list}} and {{count}} others"
+  },
+  "turn": {
+    "first": "Pick a card. Nobody sees it until everyone has voted.",
+    "soon": "{{voted}} of {{engineers}} have voted. Your turn.",
+    "last": "Everyone else has voted. They're waiting for you."
+  },
+  "tally": {
+    "agree": "Everyone agrees: {{spread}}",
+    "spread": "Spread: {{spread}}"
+  },
+  "pm": {
+    "recordTitle": "Record the estimate",
+    "record": "Record {{estimate}} and go to the next story",
+    "voteAgain": "Vote again",
+    "revealNow": "Reveal now",
+    "clearVotes": "Clear the votes",
+    "deckHint": "The deck can change before anyone votes."
+  },
+  "history": {
+    "title": "Estimated so far",
+    "empty": "Nothing yet. The PM records each story's estimate after the reveal.",
+    "number": "#",
+    "story": "Story",
+    "estimate": "Estimate",
+    "votes": "Votes",
+    "includeVotes": "Include each person's vote",
+    "copy": "Copy summary",
+    "download": "Download CSV",
+    "keep": "The room keeps these only while it is open, and closes 30 minutes after everyone leaves. Copy or download them before you go."
+  },
+  "note": {
+    "copiedSummary": "Copied the summary. Paste it into your ticket, wiki or chat.",
+    "copiedInvite": "Copied the invitation link.",
+    "copyFailed": "The browser would not copy. Select the text and copy it yourself.",
+    "notUnderstood": "The server sent something this page does not understand."
+  },
+  "error": {
+    "enterCode": "Enter the room's code.",
+    "noName": "Enter your name.",
+    "nameTooLong": "A name is at most 40 characters.",
+    "noRoom": "There is no room {{code}}. A room closes 30 minutes after everyone has left.",
+    "notUnderstood": "The server did not understand this page. Reload it and try again.",
+    "connectionClosed": "The connection to the server closed.",
+    "loading": "This page could not load its text."
+  },
+  "refusal": {
+    "notInRoom": "You are not in this room.",
+    "pmOnly": "Only the PM can do that.",
+    "engineersOnly": "Only engineers vote.",
+    "alreadyRevealed": "The votes are already revealed.",
+    "noSuchCard": "There is no {{card}} card in this deck.",
+    "revealFirst": "Reveal the votes first.",
+    "noSuchEstimate": "There is no {{estimate}} estimate in this deck.",
+    "deckLocked": "Switch the deck before anyone votes.",
+    "alreadyJoined": "You have already joined.",
+    "notUnderstood": "The server did not understand that."
+  },
+  "title": {
+    "voting": "({{voted}}/{{engineers}} voted) Agile Ballpark",
+    "revealed": "Revealed · Agile Ballpark"
+  },
+  "summary": {
+    "title": "Agile Ballpark: room {{code}}",
+    "story": "Story",
+    "estimate": "Estimate",
+    "votes": "Votes",
+    "round": "Story {{number}}",
+    "noStories": "No stories estimated yet.",
+    "voteCount_one": "{{count}} vote",
+    "voteCount_other": "{{count}} votes",
+    "total": "Total: {{points}} over {{stories}}.",
+    "points_one": "{{count}} point",
+    "points_other": "{{count}} points",
+    "stories_one": "{{count}} story",
+    "stories_other": "{{count}} stories",
+    "range": "{{low}} to {{high}}",
+    "noEstimates": "no estimates",
+    "columns": {
+      "round": "round",
+      "story": "story",
+      "deck": "deck",
+      "estimate": "estimate",
+      "lowest": "lowest",
+      "highest": "highest",
+      "votes": "votes"
+    }
+  }
+}
