@@ -59,7 +59,7 @@ type alias Model =
     , deck : Deck
     , screen : Screen
     , note : Maybe Text
-    , withVotes : Bool
+    , viewing : Bool
     , i18n : I18n
     , language : String
     , preferred : Array String
@@ -145,7 +145,7 @@ initial =
     , deck = Fibonacci
     , screen = Starting
     , note = Nothing
-    , withVotes = False
+    , viewing = False
     , i18n = I18n.english
     , language = ""
     , preferred = []
@@ -180,7 +180,7 @@ type Msg
     | Do Action
     | LabelChanged String
     | EstimatePicked String
-    | VotesToggled Bool
+    | ViewToggled
     | CopySummary
     | DownloadCsv
     | CopyInvite
@@ -415,20 +415,20 @@ update msg model =
         EstimatePicked estimate ->
             inRoom model (\r -> { r | estimate = estimate })
 
-        VotesToggled on ->
-            just { model | withVotes = on }
+        ViewToggled ->
+            just { model | viewing = not model.viewing }
 
         CopySummary ->
             withRoom model
                 (\r ->
-                    copy (Summary.markdown (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.code r.room.history)
+                    copy (Summary.markdown (I18n.summaryWords model.i18n) r.room.code r.room.history)
                         |> Task.map (copied "note.copiedSummary")
                 )
 
         DownloadCsv ->
             withRoom model
                 (\r ->
-                    download ("story-point-saloon-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv (I18n.summaryWords model.i18n) { withVotes = model.withVotes } r.room.history)
+                    download ("story-point-saloon-" ++ r.room.code ++ ".csv") "text/csv" (Summary.csv (I18n.summaryWords model.i18n) r.room.history)
                         |> Task.map (\_ -> Ignored)
                 )
 
@@ -1736,15 +1736,22 @@ pmControls i18n r =
 historyView : Model -> View -> Html Msg
 historyView model room =
     let
-        t =
-            I18n.t model.i18n
-    in
-    Html.section [ A.class "panel history" ]
-        [ Html.h2 [] [ Html.text (t "history.title") ]
-        , if Array.isEmpty room.history then
-            Html.p [ A.class "hint" ] [ Html.text (t "history.empty") ]
+        i18n =
+            model.i18n
 
-          else
+        t =
+            I18n.t i18n
+
+        words =
+            I18n.summaryWords i18n
+
+        summed =
+            Summary.total room.history
+
+        spent =
+            Array.foldl (\e sum -> sum + e.took) 0 room.history
+
+        table =
             Html.table []
                 [ Html.thead [] [ Html.tr [] [ th (t "history.number"), th (t "history.story"), th (t "history.estimate"), th (t "history.votes"), th (t "history.time") ] ]
                 , Html.tbody []
@@ -1754,12 +1761,12 @@ historyView model room =
                                 [ td (String.fromInt e.number)
                                 , td
                                     (if e.label == "" then
-                                        I18n.tr model.i18n "room.story" [ { placeholder = "number", replacement = String.fromInt e.number } ]
+                                        I18n.tr i18n "room.story" [ { placeholder = "number", replacement = String.fromInt e.number } ]
 
                                      else
                                         e.label
                                     )
-                                , td e.agreed
+                                , Html.td [ A.class "agreed" ] [ Html.text e.agreed ]
                                 , td (String.join ", " (Array.map (\v -> v.name ++ " " ++ v.card) e.votes))
                                 , td (Summary.duration e.took)
                                 ]
@@ -1767,15 +1774,50 @@ historyView model room =
                         room.history
                     )
                 ]
-        , Html.div [ A.class "export" ]
-            [ Html.label [ A.class "check" ]
-                [ Html.input [ A.type_ "checkbox", A.checked model.withVotes, E.onCheck VotesToggled ] []
-                , Html.text (" " ++ t "history.includeVotes")
+    in
+    Html.section [ A.class "panel history" ]
+        [ Html.h2 [] [ Html.text (t "history.title") ]
+        , if Array.isEmpty room.history then
+            Html.p [ A.class "hint" ] [ Html.text (t "history.empty") ]
+
+          else
+            Html.div [ A.class "export" ]
+                [ Html.p [ A.class "count" ] [ Html.text (I18n.plural i18n "history.count" (Array.length room.history) [ { placeholder = "time", replacement = Summary.duration spent } ]) ]
+                , Html.button
+                    [ A.class "quiet"
+                    , A.attribute "aria-expanded"
+                        (if model.viewing then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , E.onClick ViewToggled
+                    ]
+                    [ Html.text
+                        (if model.viewing then
+                            t "history.hide"
+
+                         else
+                            t "history.view"
+                        )
+                    ]
+                , Html.button [ E.onClick CopySummary ] [ Html.text (t "history.copy") ]
+                , Html.button [ A.class "quiet", E.onClick DownloadCsv ] [ Html.text (t "history.download") ]
                 ]
-            , Html.button [ A.disabled (Array.isEmpty room.history), E.onClick CopySummary ] [ Html.text (t "history.copy") ]
-            , Html.button [ A.class "quiet", A.disabled (Array.isEmpty room.history), E.onClick DownloadCsv ] [ Html.text (t "history.download") ]
-            ]
-        , awardsView model.i18n room
+        , if model.viewing && not (Array.isEmpty room.history) then
+            Html.div [ A.class "stats" ]
+                [ table
+                , if summed.stories == 0 then
+                    Html.text ""
+
+                  else
+                    Html.p [ A.class "totals" ] [ Html.text (words.total summed) ]
+                , awardsView i18n room
+                ]
+
+          else
+            Html.text ""
         , Html.p [ A.class "hint" ] [ Html.text (t "history.keep") ]
         ]
 

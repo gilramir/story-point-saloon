@@ -151,13 +151,13 @@ countdown =
 {-| The time limits the PM may give a vote, in seconds; 0 is none. -}
 limits : Array Int
 limits =
-    [ 0, 60, 120, 180, 300 ]
+    [ 0, 30, 60, 120, 180, 300 ]
 
 
 {-| What a member may toss across the table. -}
 reactions : Array String
 reactions =
-    [ "🤠", "🌵", "🔥", "🐎", "🥃", "👏", "😂", "🤔", "🎯", "🐌", "💰", "🎉" ]
+    [ "🤠", "🌵", "🔥", "🐎", "🥃", "👏", "😂", "🤔", "🎯", "🐌", "💰", "🎉", "🐂", "🪓", "🧨", "🌪️", "🤝", "💩" ]
 
 
 {-| A person's name: 1 to 40 characters. A `String` becomes a `Name` only

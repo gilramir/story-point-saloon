@@ -1,6 +1,5 @@
 module Saloon.Summary exposing
     ( Award
-    , Options
     , Prize(..)
     , Showdown
     , Tally
@@ -13,6 +12,7 @@ module Saloon.Summary exposing
     , showdown
     , spread
     , tally
+    , total
     )
 
 {-| What a round's votes come to, and the session's summary for the PM to
@@ -21,12 +21,11 @@ paste or keep.
 A [`tally`](#tally) counts the cards and measures the spread in the deck's
 order, so it means the same for t-shirt sizes as for numbers.
 [`markdown`](#markdown) is a table to paste into a ticket, a wiki page or a
-chat, and [`csv`](#csv) a file for a spreadsheet. Who voted what is left out
-unless [`Options`](#Options) asks for it, since not every team wants
-individual votes kept.
+chat, and [`csv`](#csv) a file for a spreadsheet. Both have each round's
+agreed estimate and who voted what.
 
 @docs Tally, tally, spread, Showdown, showdown, Prize, Award, leaderboard
-@docs Options, Words, english, markdown, csv, duration
+@docs Words, english, markdown, csv, total, duration
 
 -}
 
@@ -106,7 +105,6 @@ type alias Words =
     , time : String
     , round : Int -> String
     , noStories : String
-    , voteCount : Int -> String
     , total : { points : Int, stories : Int } -> String
     , votingTime : String -> String
     , range : { low : String, high : String } -> String
@@ -126,7 +124,6 @@ english =
     , time = "Time"
     , round = \n -> "Story " ++ String.fromInt n
     , noStories = "No stories estimated yet."
-    , voteCount = \n -> plural n "vote" "votes"
     , total = \t -> "Total: " ++ plural t.points "point" "points" ++ " over " ++ plural t.stories "story" "stories" ++ "."
     , votingTime = \t -> "Time spent voting: " ++ t ++ "."
     , range = \r -> r.low ++ " to " ++ r.high
@@ -169,11 +166,6 @@ spread words counted =
             words.noEstimates
 
 
-{-| What to put in a summary: each person's vote, or only the spread. -}
-type alias Options =
-    { withVotes : Bool }
-
-
 roundTally : Estimated -> Tally
 roundTally round =
     tally round.deck (Array.map .card round.votes)
@@ -188,19 +180,11 @@ story words round =
         round.label
 
 
-votesText : Words -> Options -> Estimated -> String
-votesText words options round =
-    if options.withVotes then
-        round.votes
-            |> Array.map (\v -> v.name ++ " " ++ v.card)
-            |> String.join ", "
-
-    else
-        let
-            counted =
-                roundTally round
-        in
-        spread words counted ++ " (" ++ words.voteCount counted.votes ++ ")"
+votesText : Estimated -> String
+votesText round =
+    round.votes
+        |> Array.map (\v -> v.name ++ " " ++ v.card)
+        |> String.join ", "
 
 
 {-| The points of the rounds estimated with a deck of numbers, and how many
@@ -221,8 +205,8 @@ total rounds =
 
 
 {-| The session as a Markdown table, headed by the room's code. -}
-markdown : Words -> Options -> String -> Array Estimated -> String
-markdown words options code rounds =
+markdown : Words -> String -> Array Estimated -> String
+markdown words code rounds =
     let
         cell text =
             text
@@ -236,7 +220,7 @@ markdown words options code rounds =
                     [ String.fromInt round.number
                     , cell (story words round)
                     , cell round.agreed
-                    , cell (votesText words options round)
+                    , cell (votesText round)
                     , duration round.took
                     ]
                 ++ " |\n"
@@ -269,31 +253,27 @@ markdown words options code rounds =
 
 {-| The session as CSV, a row per round: its number, story, deck, the
 estimate agreed, the lowest and highest estimates, how many voted, and how
-many seconds the voting took. With
-`withVotes`, a column per person follows, in the order they first voted. -}
-csv : Words -> Options -> Array Estimated -> String
-csv words options rounds =
+many seconds the voting took, then a column per person with their card, in
+the order they first voted. -}
+csv : Words -> Array Estimated -> String
+csv words rounds =
     let
         names =
-            if options.withVotes then
-                Array.foldl
-                    (\round seen ->
-                        Array.foldl
-                            (\v acc ->
-                                if Array.member v.name acc then
-                                    acc
+            Array.foldl
+                (\round seen ->
+                    Array.foldl
+                        (\v acc ->
+                            if Array.member v.name acc then
+                                acc
 
-                                else
-                                    Array.pushLast v.name acc
-                            )
-                            seen
-                            round.votes
-                    )
-                    []
-                    rounds
-
-            else
+                            else
+                                Array.pushLast v.name acc
+                        )
+                        seen
+                        round.votes
+                )
                 []
+                rounds
 
         line fields =
             String.join "," (Array.map field fields) ++ "\r\n"

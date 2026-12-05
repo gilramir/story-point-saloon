@@ -265,7 +265,6 @@ summaryWords i18n =
     , time = t i18n "summary.time"
     , round = \n -> tr i18n "summary.round" [ { placeholder = "number", replacement = String.fromInt n } ]
     , noStories = t i18n "summary.noStories"
-    , voteCount = \n -> plural i18n "summary.voteCount" n []
     , total =
         \sum ->
             tr i18n

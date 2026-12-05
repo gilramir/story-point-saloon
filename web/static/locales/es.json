@@ -98,10 +98,13 @@
     "estimate": "Estimación",
     "votes": "Votos",
     "time": "Tiempo",
-    "includeVotes": "Incluir el voto de cada persona",
     "copy": "Copiar resumen",
     "download": "Descargar CSV",
-    "keep": "La sala solo los guarda mientras está abierta, y se cierra 30 minutos después de que todos se vayan. Cópialos o descárgalos antes de irte."
+    "keep": "La sala solo los guarda mientras está abierta, y se cierra 30 minutos después de que todos se vayan. Cópialos o descárgalos antes de irte.",
+    "view": "Ver",
+    "hide": "Ocultar",
+    "count_one": "1 historia estimada, {{time}} de votación.",
+    "count_other": "{{count}} historias estimadas, {{time}} de votación."
   },
   "note": {
     "copiedSummary": "Resumen copiado. Pégalo en tu ticket, wiki o chat.",
@@ -149,8 +152,6 @@
     "time": "Tiempo",
     "round": "Historia {{number}}",
     "noStories": "Todavía no se ha estimado ninguna historia.",
-    "voteCount_one": "{{count}} voto",
-    "voteCount_other": "{{count}} votos",
     "total": "Total: {{points}} en {{stories}}.",
     "votingTime": "Tiempo total de votación: {{time}}.",
     "points_one": "{{count}} punto",

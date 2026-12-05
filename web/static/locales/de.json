@@ -98,10 +98,13 @@
     "estimate": "Schätzung",
     "votes": "Stimmen",
     "time": "Zeit",
-    "includeVotes": "Die Stimme jeder Person aufnehmen",
     "copy": "Zusammenfassung kopieren",
     "download": "CSV herunterladen",
-    "keep": "Der Raum hebt sie nur auf, solange er offen ist, und schließt 30 Minuten, nachdem alle gegangen sind. Kopiere oder lade sie herunter, bevor du gehst."
+    "keep": "Der Raum hebt sie nur auf, solange er offen ist, und schließt 30 Minuten, nachdem alle gegangen sind. Kopiere oder lade sie herunter, bevor du gehst.",
+    "view": "Ansehen",
+    "hide": "Ausblenden",
+    "count_one": "1 Story geschätzt, {{time}} Abstimmungszeit.",
+    "count_other": "{{count}} Stories geschätzt, {{time}} Abstimmungszeit."
   },
   "note": {
     "copiedSummary": "Zusammenfassung kopiert. Füge sie in dein Ticket, Wiki oder deinen Chat ein.",
@@ -149,8 +152,6 @@
     "time": "Zeit",
     "round": "Story {{number}}",
     "noStories": "Noch keine Stories geschätzt.",
-    "voteCount_one": "{{count}} Stimme",
-    "voteCount_other": "{{count}} Stimmen",
     "total": "Gesamt: {{points}} in {{stories}}.",
     "votingTime": "Zeit für Abstimmungen: {{time}}.",
     "points_one": "{{count}} Punkt",

@@ -239,7 +239,10 @@
   .history th, .history td { text-align: left; padding: 7px 8px; border-bottom: 1px dashed var(--line); font-size: 14px; }
   .history th { color: var(--muted); font-weight: 600; }
   .export { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .check { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+  .export .count { margin: 0 auto 0 0; }
+  .stats { margin-top: 16px; }
+  .history td.agreed { font-weight: 700; }
+  .totals { font-weight: 600; margin: 0 0 4px; }
 
   footer { margin-top: 36px; color: var(--muted); font-size: 13px; text-align: center; border-top: 2px solid var(--seam); padding-top: 16px; }
   footer a { color: var(--brass-light); font-weight: 600; text-underline-offset: 2px; }
@@ -322,7 +325,8 @@
     60% { transform: translateY(-140px) scale(1.1) rotate(10deg); opacity: 1; }
     100% { transform: translateY(-190px) scale(1) rotate(0); opacity: 0; }
   }
-  .reactions { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+  .reactions { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 10px; }
+  .reactions .options { justify-content: center; }
   .reactions .hint { color: var(--fg); margin: 0; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
   button.react { font-size: 22px; line-height: 1; padding: 4px 8px; background: rgba(0, 0, 0, 0.22); border-color: var(--line); box-shadow: none; }
   button.react:hover { background: rgba(0, 0, 0, 0.35); transform: translateY(-2px); }
@@ -355,15 +359,15 @@
   /* The sheriff's badge, the PM's instead of a hat: a six-pointed star with
      a ball on each point and a ring stamped in the middle, in brass. */
   .badge {
-    display: inline-block; position: relative; width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px;
+    display: inline-block; position: relative; width: 26px; height: 26px; margin-right: 5px; vertical-align: -7px;
     filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 3px rgba(246, 210, 119, 0.55));
   }
   .badge::before, .badge::after {
     content: ""; position: absolute; inset: 0;
     -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
   }
-  .badge::before { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20.00 5.00 L24.00 13.07 L32.99 12.50 L28.00 20.00 L32.99 27.50 L24.00 26.93 L20.00 35.00 L16.00 26.93 L7.01 27.50 L12.00 20.00 L7.01 12.50 L16.00 13.07 Z'/%3E%3Ccircle cx='20.00' cy='3.50' r='2.8'/%3E%3Ccircle cx='34.29' cy='11.75' r='2.8'/%3E%3Ccircle cx='34.29' cy='28.25' r='2.8'/%3E%3Ccircle cx='20.00' cy='36.50' r='2.8'/%3E%3Ccircle cx='5.71' cy='28.25' r='2.8'/%3E%3Ccircle cx='5.71' cy='11.75' r='2.8'/%3E%3C/svg%3E"); background: linear-gradient(150deg, #fff1b8 0%, var(--brass-light) 30%, var(--brass) 60%, var(--brass-deep) 100%); }
-  .badge::after { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='5.2' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E"); background: rgba(90, 55, 10, 0.75); }
+  .badge::before { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20.00 4.00 L25.25 10.91 L33.86 12.00 L30.50 20.00 L33.86 28.00 L25.25 29.09 L20.00 36.00 L14.75 29.09 L6.14 28.00 L9.50 20.00 L6.14 12.00 L14.75 10.91 Z'/%3E%3Ccircle cx='20.00' cy='3.40' r='3.3'/%3E%3Ccircle cx='34.38' cy='11.70' r='3.3'/%3E%3Ccircle cx='34.38' cy='28.30' r='3.3'/%3E%3Ccircle cx='20.00' cy='36.60' r='3.3'/%3E%3Ccircle cx='5.62' cy='28.30' r='3.3'/%3E%3Ccircle cx='5.62' cy='11.70' r='3.3'/%3E%3C/svg%3E"); background: linear-gradient(150deg, #fff1b8 0%, var(--brass-light) 30%, var(--brass) 60%, var(--brass-deep) 100%); }
+  .badge::after { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='6.3' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E"); background: rgba(90, 55, 10, 0.75); }
 
   /* The wanted poster for the one engineer the vote waits on. */
   .wanted {

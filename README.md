@@ -30,8 +30,8 @@ server) and for JavaScript (the page).
   counts "3, 2, 1, Draw!", and the server takes no vote before the draw, so
   nobody gets a head start. Then a clock runs on everyone's page, so the room
   can see how long the vote is taking.
-- **Last call.** Before a vote, the PM can give it a time limit (1, 2, 3 or
-  5 minutes). The clock then counts down, turns red in the last 15 seconds,
+- **Last call.** Before a vote, the PM can give it a time limit (30 seconds,
+  or 1, 2, 3 or 5 minutes). The clock then counts down, turns red in the last 15 seconds,
   and at zero the server counts the votes as they stand.
 - **Hidden votes.** Before the reveal, the others' votes never leave the
   server: each page is sent only whether someone has voted, never the card.
@@ -57,10 +57,10 @@ server) and for JavaScript (the page).
   places apart in the deck (3 and 13, or S and XL), the reveal puts the two
   ends face to face and asks the low card, then the high card, to explain
   before the team settles. That is how planning poker is meant to work.
-- **The summary:** the stories estimated so far, copied as a Markdown table
-  (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
-  is left out unless the PM ticks "Include each person's vote". Each story
-  says how long its vote took (in seconds in the CSV, for a spreadsheet to
+- **The summary:** the stories estimated so far, with the agreed estimate
+  and everyone's vote for each, shown on the page (**View**), copied as a
+  Markdown table (to paste into a ticket, wiki or chat) or downloaded as CSV.
+  Each story says how long its vote took (in seconds in the CSV, for a spreadsheet to
   add up), and the Markdown totals the points of the numbered decks and the
   time spent voting.
 - **The saloon.** The page is a wall of pine planks, the cards are dealt on
@@ -71,9 +71,10 @@ server) and for JavaScript (the page).
 - **Wanted.** Twenty seconds into a vote that is waiting on just one
   engineer, a wanted poster goes up with their name, and a tumbleweed rolls
   across the table.
-- **Reactions.** Anyone can toss 🤠 🌵 🔥 or 🐎 across the table. The server
+- **Reactions.** Anyone can toss one of eighteen across the table, from 🤠
+  and 🥃 to 🐌, 🪓 and 💩. The server
   passes on one a second from each person, and keeps none of them.
-- **Saloon awards** under the stories: the fastest draw (first to vote most
+- **Saloon awards** with the stories: the fastest draw (first to vote most
   often), in tune with the table (most often on the agreed estimate) and the
   showdown regular. Nobody's cards are shown.
 - **Sounds,** off until someone turns them on at the foot of the page: a card

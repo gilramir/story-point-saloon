@@ -72,21 +72,16 @@ suite =
                         , ""
                         , "| # | Story | Estimate | Votes | Time |"
                         , "|---|---|---|---|---|"
-                        , "| 1 | PROJ-1 Login \\| SSO | 8 | 5 to 8 (3 votes) | 1:35 |"
-                        , "| 2 | Story 2 | 3 | 3 (2 votes) | 0:07 |"
-                        , "| 3 | Search, \"fuzzy\" | L | M to XL (2 votes) | 12:34 |"
+                        , "| 1 | PROJ-1 Login \\| SSO | 8 | Ann 5, Bo 8, Cy ? | 1:35 |"
+                        , "| 2 | Story 2 | 3 | Ann 3, Bo 3 | 0:07 |"
+                        , "| 3 | Search, \"fuzzy\" | L | Bo M, Di XL | 12:34 |"
                         , ""
                         , "Total: 11 points over 2 stories."
                         , "Time spent voting: 14:16."
                         , ""
                         ]
                     )
-                    (Summary.markdown Summary.english { withVotes = False } "ABC234" rounds)
-                )
-        , U.test "Markdown with names lists each vote" <| \_ ->
-            Task.succeed
-                (Expect.equal True
-                    (String.contains "| 1 | PROJ-1 Login \\| SSO | 8 | Ann 5, Bo 8, Cy ? | 1:35 |" (Summary.markdown Summary.english { withVotes = True } "ABC234" rounds))
+                    (Summary.markdown Summary.english "ABC234" rounds)
                 )
         , U.test "a summary is written in the words it is given" <| \_ ->
             let
@@ -96,7 +91,6 @@ suite =
                         , story = "Historia"
                         , round = \n -> "Historia " ++ String.fromInt n
                         , range = \r -> r.low ++ " a " ++ r.high
-                        , voteCount = \n -> String.fromInt n ++ " votos"
                         , time = "Tiempo"
                         , total = \_ -> ""
                         , votingTime = \t -> "Votando: " ++ t
@@ -104,13 +98,13 @@ suite =
             in
             Task.succeed
                 (Expect.equal
-                    [ "## Sala ABC234", "", "| # | Historia | Estimate | Votes | Tiempo |", "|---|---|---|---|---|", "| 2 | Historia 2 | 3 | 3 (2 votos) | 0:07 |", "", "", "Votando: 0:07", "" ]
-                    (String.split "\n" (Summary.markdown words { withVotes = False } "ABC234" (Array.slice 1 2 rounds)))
+                    [ "## Sala ABC234", "", "| # | Historia | Estimate | Votes | Tiempo |", "|---|---|---|---|---|", "| 2 | Historia 2 | 3 | Ann 3, Bo 3 | 0:07 |", "", "", "Votando: 0:07", "" ]
+                    (String.split "\n" (Summary.markdown words "ABC234" (Array.slice 1 2 rounds)))
                 )
         , U.test "an empty session says so" <| \_ ->
             Task.succeed
                 (Expect.equal "## Story Point Saloon: room ABC234\n\nNo stories estimated yet.\n"
-                    (Summary.markdown Summary.english { withVotes = False } "ABC234" [])
+                    (Summary.markdown Summary.english "ABC234" [])
                 )
         , U.test "a showdown is two ends three or more places apart in the deck, with everyone at each end" <| \_ ->
             let
@@ -151,20 +145,7 @@ suite =
                     )
                 )
         , U.test "a session with no rounds has no awards" <| \_ -> Task.succeed (Expect.equal [] (Summary.leaderboard []))
-        , U.test "CSV quotes what needs it, and has no names unless asked" <| \_ ->
-            Task.succeed
-                (Expect.equal
-                    (String.join "\u{000D}\n"
-                        [ "round,story,deck,estimate,lowest,highest,votes,seconds"
-                        , "1,PROJ-1 Login | SSO,Fibonacci,8,5,8,3,95"
-                        , "2,Story 2,Fibonacci,3,3,3,2,7"
-                        , "3,\"Search, \"\"fuzzy\"\"\",T-shirt sizes,L,M,XL,2,754"
-                        , ""
-                        ]
-                    )
-                    (Summary.csv Summary.english { withVotes = False } rounds)
-                )
-        , U.test "CSV with names has a column per person, in the order they first voted" <| \_ ->
+        , U.test "CSV quotes what needs it, and has a column per person, in the order they first voted" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ "round,story,deck,estimate,lowest,highest,votes,seconds,Ann,Bo,Cy,Di"
@@ -173,6 +154,6 @@ suite =
                     , "3,\"Search, \"\"fuzzy\"\"\",T-shirt sizes,L,M,XL,2,754,,M,,XL"
                     , ""
                     ]
-                    (String.split "\u{000D}\n" (Summary.csv Summary.english { withVotes = True } rounds))
+                    (String.split "\u{000D}\n" (Summary.csv Summary.english rounds))
                 )
         ]

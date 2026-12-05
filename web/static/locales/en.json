@@ -98,10 +98,13 @@
     "estimate": "Estimate",
     "votes": "Votes",
     "time": "Time",
-    "includeVotes": "Include each person's vote",
     "copy": "Copy summary",
     "download": "Download CSV",
-    "keep": "The room keeps these only while it is open, and closes 30 minutes after everyone leaves. Copy or download them before you go."
+    "keep": "The room keeps these only while it is open, and closes 30 minutes after everyone leaves. Copy or download them before you go.",
+    "view": "View",
+    "hide": "Hide",
+    "count_one": "1 story estimated, {{time}} spent voting.",
+    "count_other": "{{count}} stories estimated, {{time}} spent voting."
   },
   "note": {
     "copiedSummary": "Copied the summary. Paste it into your ticket, wiki or chat.",
@@ -149,8 +152,6 @@
     "time": "Time",
     "round": "Story {{number}}",
     "noStories": "No stories estimated yet.",
-    "voteCount_one": "{{count}} vote",
-    "voteCount_other": "{{count}} votes",
     "total": "Total: {{points}} over {{stories}}.",
     "votingTime": "Time spent voting: {{time}}.",
     "points_one": "{{count}} point",
