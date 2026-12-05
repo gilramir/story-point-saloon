@@ -6,6 +6,7 @@
 //   node test/end-to-end.mjs PORT
 
 import assert from "node:assert/strict";
+import http from "node:http";
 
 const port = process.argv[2] || "8080";
 const base = `http://localhost:${port}`;
@@ -103,6 +104,30 @@ await check("the server serves the page, its program and its translations", asyn
     const words = await (await fetch(`${base}/locales/${code}.json`)).json();
     assert.equal(typeof words.lobby.join, "string");
   }
+});
+
+// The page as a proxy in front would ask for it, with these headers.
+const pageWith = (headers) => new Promise((ok, bad) => {
+  http.get({ host: "localhost", port, path: "/", headers }, (res) => {
+    let body = "";
+    res.setEncoding("utf8");
+    res.on("data", (d) => (body += d));
+    res.on("end", () => ok({ status: res.statusCode, body }));
+  }).on("error", bad);
+});
+const ogImage = (html) => (html.match(/<meta property="og:image" content="([^"]*)">/) || [])[1];
+
+await check("a link's preview names its picture by a whole address, from the proxy's headers", async () => {
+  const picture = await fetch(base + "/preview.png");
+  assert.equal(picture.status, 200);
+  assert.equal(picture.headers.get("content-type"), "image/png");
+  assert.equal(ogImage((await pageWith({})).body), `http://localhost:${port}/preview.png`);
+  assert.equal(ogImage((await pageWith({ host: "saloon.example.com", "x-forwarded-proto": "https" })).body), "https://saloon.example.com/preview.png");
+  assert.equal(ogImage((await pageWith({ host: "example.com", "x-forwarded-proto": "https", "x-forwarded-prefix": "/saloon" })).body), "https://example.com/saloon/preview.png");
+  // what is not an address is not put in the page
+  const odd = await pageWith({ host: "example.com", "x-forwarded-prefix": '/"><script>' });
+  assert.equal(ogImage(odd.body), "http://example.com/preview.png");
+  assert.doesNotMatch(odd.body, /<script>/);
 });
 
 const pm = await page({ type: "create", token: "e2e-pat", name: "Pat", deck: "fibonacci" });

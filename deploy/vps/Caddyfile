@@ -1,6 +1,8 @@
 # Caddy in front of Story Point Saloon: HTTPS with a certificate Caddy gets
 # and renews by itself, passed on to the server on this machine. Caddy passes
-# WebSockets through as they are.
+# WebSockets through as they are, and tells the server the host and that it
+# was HTTPS (Host, X-Forwarded-Proto), from which the server makes the whole
+# address of the picture a shared link shows.
 #
 # CHANGE: the host name, whose DNS points at this machine, and the port, if
 # you changed it in story-point-saloon.container.
@@ -28,12 +30,15 @@ saloon.example.com {
 # sees the same addresses as above; the page and its WebSocket address
 # everything from where the page is, and its room links keep the path. The
 # page needs the slash at the end, so /saloon is sent there. Put the log
-# block in this site's block, as above, if you want one.
+# block in this site's block, as above, if you want one. X-Forwarded-Prefix
+# tells the server the path Caddy took off, for the shared link's picture.
 #
 # example.com {
 # 	redir /saloon /saloon/
 # 	handle_path /saloon/* {
-# 		reverse_proxy 127.0.0.1:8080
+# 		reverse_proxy 127.0.0.1:8080 {
+# 			header_up X-Forwarded-Prefix /saloon
+# 		}
 # 		encode zstd gzip
 # 	}
 # }

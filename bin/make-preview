@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Draw web/static/preview.png, the picture a shared link shows, from
+# web/preview/preview.html and the page's stylesheet. Run it after changing
+# either; the picture is kept in the repository.
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+"$geng_node" "$root/web/preview/make.mjs"

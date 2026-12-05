@@ -275,6 +275,10 @@ bin/run             # http://localhost:8080/
 `SALOON_PORT` changes the port, and `SALOON_ADDRESS` the address it listens on
 (`127.0.0.1` to take connections from this machine only).
 
+A link to it shared in chat or on a social site shows `web/static/preview.png`,
+which `bin/make-preview` draws from `web/preview/preview.html` with the page's
+own stylesheet.
+
 ## Running in a container
 
 ```sh

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- The picture a link to the saloon shows in chat and on social sites
+     (static/preview.png, 1200 × 630), drawn with the page's own stylesheet,
+     which make.mjs puts where APP-STYLE is, so that the wall, the felt, the
+     cards and the hats are the page's. bin/make-preview renders it. -->
+<base href="../static/">
+<style>/*APP-STYLE*/</style>
+<style>
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; }
+  .sign { text-align: center; }
+  .sign h1 {
+    font-size: 92px; line-height: 1; color: var(--brass-light); letter-spacing: 0.02em;
+    text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55), 0 0 28px rgba(242, 181, 68, 0.35);
+  }
+  .sign p { margin: 18px 0 0; font-size: 33px; color: var(--on-wall); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+  .table { zoom: 1.45; gap: 22px; padding: 22px 46px 18px; flex-wrap: nowrap; }
+  .card.back { animation: none; }
+</style>
+</head>
+<body>
+  <div class="sign">
+    <h1>Story Point Saloon</h1>
+    <p>Everyone draws a card. Then they all turn over at once.</p>
+  </div>
+  <div class="table">
+    <div class="seat"><div class="card none"></div><div class="who"><span class="badge"></span>Pat</div></div>
+    <div class="seat"><div class="card face heat-2">3</div><div class="who"><span class="hat hat-red"></span>Ann</div></div>
+    <div class="seat"><div class="card face heat-4">5</div><div class="who"><span class="hat hat-white"></span>Bo</div></div>
+    <div class="seat"><div class="card face heat-4">5</div><div class="who"><span class="hat hat-teal"></span>Cy</div></div>
+    <div class="seat"><div class="card face heat-6">8</div><div class="who"><span class="hat hat-black"></span>Di</div></div>
+    <div class="seat"><div class="card face heat-9">13</div><div class="who"><span class="hat hat-purple"></span>Ed</div></div>
+  </div>
+</body>
+</html>

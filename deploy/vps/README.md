@@ -28,6 +28,18 @@ environment variable (the unit lists them at their defaults):
 server listens. In the container, change the port on the machine's side, in
 `PublishPort`.
 
+## A shared link's preview
+
+A link to the saloon, shared in chat or on a social site, shows a picture
+(`web/static/preview.png`) with the name and a line about it. Those sites
+want the picture's whole address, so the server puts it in the page as it
+sends it, made from the headers Caddy sends: the host, `https`, and, under
+a path, the prefix (the `Caddyfile` shows both). If something in between
+sends other headers, set `SALOON_PUBLIC_URL` to the address people use,
+such as `https://saloon.example.com/`, in the unit's `Environment=`
+lines; one that is not an `http` or `https` address is not used, and the
+server says so as it starts.
+
 ## Setting it up
 
 1. Build the image and copy it to the server:

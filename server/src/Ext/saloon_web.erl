@@ -34,7 +34,8 @@ listen(Succeed, _Fail) ->
     Web = os:getenv("SALOON_WEB", "web/out"),
     Dispatch = cowboy_router:compile([{'_', [
         {"/ws", ?MODULE, []},
-        {"/", cowboy_static, {file, filename:join(Web, "index.html")}},
+        {"/", ?MODULE, {page, Web}},
+        {"/index.html", ?MODULE, {page, Web}},
         {"/[...]", cowboy_static, {dir, Web}}
     ]}]),
     _ = cowboy:stop_listener(saloon_http),
@@ -47,6 +48,11 @@ listen(Succeed, _Fail) ->
         middlewares => [cowboy_router, ?MODULE, cowboy_handler]
     }),
     logger:notice("Story Point Saloon is on http://~s:~b/", [inet:ntoa(Address), Port]),
+    case {os:getenv("SALOON_PUBLIC_URL", ""), public_url()} of
+        {"", _} -> ok;
+        {_, {ok, _}} -> ok;
+        {Bad, none} -> logger:warning("SALOON_PUBLIC_URL is not an http or https address, and is not used: ~ts", [Bad])
+    end,
     Succeed(#{}).
 
 %% A middleware between cowboy's router and its handler: every answer says
@@ -71,6 +77,12 @@ code(Succeed, _Fail) ->
     Code = << <<(binary:at(Alphabet, B rem Size))>> || <<B>> <= crypto:strong_rand_bytes(6) >>,
     Succeed(Code).
 
+init(Req0, {page, Web}) ->
+    {ok, Html} = file:read_file(filename:join(Web, "index.html")),
+    Base = base(Req0, public_url()),
+    Body = binary:replace(Html, <<"__SALOON_BASE__">>, Base, [global]),
+    Req = cowboy_req:reply(200, #{<<"content-type">> => <<"text/html; charset=utf-8">>}, Body, Req0),
+    {ok, Req, page};
 init(Req, _Opts) ->
     {cowboy_websocket, Req, #{}, #{
         idle_timeout => 3 * ?PING,
@@ -83,6 +95,49 @@ record(Line, Succeed, _Fail) ->
     Now = calendar:system_time_to_rfc3339(erlang:system_time(second), [{offset, "Z"}]),
     io:put_chars(standard_io, [Now, " saloon ", Line, $\n]),
     Succeed(#{}).
+
+%% Where the page is served, ending in "/", for the whole addresses that a
+%% link's preview needs (index.html's og: tags). SALOON_PUBLIC_URL says so
+%% when it is set (listen/2 warns when it is not an address); otherwise it is
+%% the request's: the scheme a proxy in front
+%% names in X-Forwarded-Proto, or the connection's, the Host header, and the
+%% path a proxy took off, in X-Forwarded-Prefix. Each part is checked to hold
+%% only what an address may, since it goes into the page: a part that does
+%% not pass is left out, and with no host the addresses stay relative.
+base(_Req, {ok, Public}) ->
+    slashed(list_to_binary(Public));
+base(Req, none) ->
+    Scheme = case cowboy_req:header(<<"x-forwarded-proto">>, Req) of
+        <<"https">> -> <<"https">>;
+        <<"http">> -> <<"http">>;
+        _ -> cowboy_req:scheme(Req)
+    end,
+    Host = cowboy_req:header(<<"host">>, Req, <<>>),
+    Prefix = cowboy_req:header(<<"x-forwarded-prefix">>, Req, <<>>),
+    case {safe(Host, "^[A-Za-z0-9.:\\[\\]-]+$"), safe(Prefix, "^(/[A-Za-z0-9._~-]+)*/?$")} of
+        {true, PrefixOk} ->
+            Path = case PrefixOk of true -> Prefix; false -> <<>> end,
+            slashed(<<Scheme/binary, "://", Host/binary, Path/binary>>);
+        {false, _} ->
+            <<>>
+    end.
+
+safe(Text, Pattern) ->
+    re:run(Text, Pattern) =/= nomatch.
+
+slashed(Url) ->
+    case binary:last(Url) of
+        $/ -> Url;
+        _ -> <<Url/binary, "/">>
+    end.
+
+%% SALOON_PUBLIC_URL, if it is set and is an address the page may hold.
+public_url() ->
+    Public = os:getenv("SALOON_PUBLIC_URL", ""),
+    case re:run(Public, "^https?://[A-Za-z0-9.:\\[\\]-]+(/[A-Za-z0-9._~/-]*)?$") of
+        {match, _} -> {ok, Public};
+        nomatch -> none
+    end.
 
 %% `Saloon.Server.Socket.setting': a limit from the environment.
 setting(Name, Default, Succeed, _Fail) ->
