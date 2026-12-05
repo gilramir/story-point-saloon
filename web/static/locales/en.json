@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "Story Point Saloon",
-    "footer": "Written in {{geng}}: one set of rules, compiled for the BEAM and for the browser."
+    "footer": "Written in {{geng}}: one set of rules, compiled for the BEAM and for the browser.",
+    "source": "Its source code is on {{github}}."
   },
   "settings": {
     "language": "Language",

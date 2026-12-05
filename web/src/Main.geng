@@ -958,25 +958,27 @@ view model =
                         Html.text ""
                 , Html.footer []
                     [ settings model
-                    , footerLine model.i18n
+                    , linkedLine model.i18n "app.footer" { placeholder = "geng", label = "Geng", url = "https://geng-lang.org/" }
+                    , linkedLine model.i18n "app.source" { placeholder = "github", label = "GitHub", url = "https://github.com/gilramir/story-point-saloon" }
                     ]
                 ]
 
 
-{-| "Written in Geng: …", with Geng a link to its site. The translation
-says where the name goes, as `{{geng}}`. -}
-footerLine : I18n -> Html Msg
-footerLine i18n =
+{-| A line of the footer with a name in it that links somewhere: "Written
+in Geng: …", with Geng a link to its site, or where the source code is. The
+translation says where the name goes, as the placeholder. -}
+linkedLine : I18n -> String -> { placeholder : String, label : String, url : String } -> Html Msg
+linkedLine i18n key link =
     let
         marker =
             "\u{0001}"
     in
-    when String.split marker (I18n.tr i18n "app.footer" [ { placeholder = "geng", replacement = marker } ]) is
+    when String.split marker (I18n.tr i18n key [ { placeholder = link.placeholder, replacement = marker } ]) is
         [ before, after ] ->
-            Html.p [] [ Html.text before, Html.a [ A.href "https://geng-lang.org/" ] [ Html.text "Geng" ], Html.text after ]
+            Html.p [] [ Html.text before, Html.a [ A.href link.url ] [ Html.text link.label ], Html.text after ]
 
         _ ->
-            Html.p [] [ Html.text (I18n.tr i18n "app.footer" [ { placeholder = "geng", replacement = "Geng" } ]) ]
+            Html.p [] [ Html.text (I18n.tr i18n key [ { placeholder = link.placeholder, replacement = link.label } ]) ]
 
 
 {-| The language and the sound. "Auto" is the browser's preferred language,
