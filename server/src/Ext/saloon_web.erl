@@ -10,6 +10,7 @@
 -behaviour(cowboy_websocket).
 
 -export([listen/2, code/2, replaced/3]).
+-export([execute/2]).
 -export([init/2, websocket_init/1, websocket_handle/2, websocket_info/2]).
 
 -define(SOCKET, 'app@Saloon@Server@Socket').
@@ -29,9 +30,20 @@ listen(Succeed, _Fail) ->
         {"/[...]", cowboy_static, {dir, Web}}
     ]}]),
     _ = cowboy:stop_listener(saloon_http),
-    {ok, _} = cowboy:start_clear(saloon_http, [{port, Port}], #{env => #{dispatch => Dispatch}}),
+    {ok, _} = cowboy:start_clear(saloon_http, [{port, Port}], #{
+        env => #{dispatch => Dispatch},
+        middlewares => [cowboy_router, ?MODULE, cowboy_handler]
+    }),
     logger:notice("Story Point Saloon is on http://localhost:~b/", [Port]),
     Succeed(#{}).
+
+%% A middleware between cowboy's router and its handler: every answer says
+%% "no-cache", so a browser asks again for the page and its program each time
+%% it loads them, and gets a new build the moment there is one. It still
+%% keeps them: when nothing changed, the answer is a short 304, by the ETag.
+%% Without it a browser may run a program it kept from before a rebuild.
+execute(Req, Env) ->
+    {ok, cowboy_req:set_resp_header(<<"cache-control">>, <<"no-cache">>, Req), Env}.
 
 %% `Saloon.Server.Room.replaced': tell a WebSocket's process that its member
 %% has joined from another connection, which closes this one.

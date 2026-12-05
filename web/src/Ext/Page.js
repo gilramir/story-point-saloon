@@ -94,21 +94,6 @@ function showLanguage(code, succeed, fail) {
   succeed({});
 }
 
-// The theme chosen in this browser: "auto", "light" or "dark". index.html
-// reads it too, before the page is drawn, so it never flashes the wrong one.
-function savedTheme(succeed, fail) {
-  var theme = "auto";
-  try { theme = localStorage.getItem("story-point-saloon-theme") || "auto"; } catch (e) {}
-  succeed(theme);
-}
-
-function setTheme(theme, succeed, fail) {
-  try { localStorage.setItem("story-point-saloon-theme", theme); } catch (e) {}
-  if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
-  else document.documentElement.removeAttribute("data-theme");
-  succeed({});
-}
-
 // A text file beside the page: a translation.
 function fetchText(url, succeed, fail) {
   fetch(url).then(function (response) {

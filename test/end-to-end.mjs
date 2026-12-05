@@ -95,6 +95,10 @@ await check("the server serves the page, its program and its translations", asyn
   assert.match(html, /<script src="main.js"><\/script>/);
   const js = await fetch(base + "/main.js");
   assert.equal(js.status, 200);
+  // a browser asks again each time, so it never runs a program from an
+  // earlier build
+  assert.equal(js.headers.get("cache-control"), "no-cache");
+  assert.equal((await fetch(base + "/")).headers.get("cache-control"), "no-cache");
   for (const code of ["en", "es", "de"]) {
     const words = await (await fetch(`${base}/locales/${code}.json`)).json();
     assert.equal(typeof words.lobby.join, "string");

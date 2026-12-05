@@ -9,8 +9,8 @@ summary the PM copies or downloads is made here, by `Saloon.Summary`, from
 the rounds the server sent, in the page's language.
 
 Every word on the page is a key in `web/static/locales/` (`I18n`), and the
-theme, light, dark or the system's, is the reader's to choose. Both choices
-are kept in the browser, as are the reader's hat colour and whether the page
+reader may choose the language. The browser keeps that choice, the reader's
+hat colour and whether the page
 makes sounds, which it does not until asked to (`Page.play`, made with the
 Web Audio API, so there are no sound files).
 
@@ -63,7 +63,6 @@ type alias Model =
     , i18n : I18n
     , language : String
     , preferred : Array String
-    , theme : Theme
     , tick : Int64
     , hat : String
     , sound : Bool
@@ -102,39 +101,6 @@ type alias InRoomState =
     { socket : WebSocket, hello : ClientMessage, room : View, arrived : Int64, label : String, estimate : String, cued : Int }
 
 
-{-| The colours: the system's, or light or dark whatever the system says. -}
-type Theme
-    = Auto
-    | Light
-    | Dark
-
-
-themeName : Theme -> String
-themeName theme =
-    when theme is
-        Auto ->
-            "auto"
-
-        Light ->
-            "light"
-
-        Dark ->
-            "dark"
-
-
-themeFromName : String -> Theme
-themeFromName name =
-    when name is
-        "light" ->
-            Light
-
-        "dark" ->
-            Dark
-
-        _ ->
-            Auto
-
-
 initial : Model
 initial =
     { token = ""
@@ -149,7 +115,6 @@ initial =
     , i18n = I18n.english
     , language = ""
     , preferred = []
-    , theme = Auto
     , tick = Int64.fromInt 0
     , hat = ""
     , sound = False
@@ -162,7 +127,6 @@ type Msg
     = Started Saved
     | Loaded (Result String I18n)
     | LanguagePicked String
-    | ThemePicked Theme
     | NameChanged String
     | CodeChanged String
     | RolePicked Role
@@ -192,8 +156,7 @@ type Msg
 
 
 {-| What the browser keeps and knows: the room in the address, this
-browser's token and this tab's id, the name last used, the language and theme
-chosen (`""` and `"auto"` when none was), the browser's preferred languages,
+browser's token and this tab's id, the name last used, the language chosen (`""` when none was), the browser's preferred languages,
 the hat colour chosen (`""` for one by number) and whether sound is on. -}
 type alias Saved =
     { room : String
@@ -201,7 +164,6 @@ type alias Saved =
     , tab : String
     , name : String
     , language : String
-    , theme : String
     , preferred : Array String
     , hat : String
     , sound : Bool
@@ -214,13 +176,12 @@ start =
         add task set saved =
             task |> Task.map (set saved)
     in
-    Task.succeed { room = "", token = "", tab = "", name = "", language = "", theme = "auto", preferred = [], hat = "", sound = False }
+    Task.succeed { room = "", token = "", tab = "", name = "", language = "", preferred = [], hat = "", sound = False }
         |> Task.andThen (add roomInAddress (\saved room -> { saved | room = room }))
         |> Task.andThen (add browserToken (\saved t -> { saved | token = t }))
         |> Task.andThen (add browserTab (\saved tab -> { saved | tab = tab }))
         |> Task.andThen (add savedName (\saved name -> { saved | name = name }))
         |> Task.andThen (add savedLanguage (\saved language -> { saved | language = language }))
-        |> Task.andThen (add savedTheme (\saved theme -> { saved | theme = theme }))
         |> Task.andThen (add browserLanguages (\saved preferred -> { saved | preferred = preferred }))
         |> Task.andThen (add savedHat (\saved hat -> { saved | hat = hat }))
         |> Task.andThen (add savedSound (\saved sound -> { saved | sound = sound }))
@@ -270,7 +231,6 @@ update msg model =
                         , code = saved.room
                         , language = saved.language
                         , preferred = saved.preferred
-                        , theme = themeFromName saved.theme
                         , hat = saved.hat
                         , sound = saved.sound
                     }
@@ -334,11 +294,6 @@ update msg model =
                     [ Command.perform (saveLanguage language |> Task.map (\_ -> Ignored))
                     , load next
                     ]
-            }
-
-        ThemePicked theme ->
-            { model = { model | theme = theme }
-            , command = Command.perform (setTheme (themeName theme) |> Task.map (\_ -> Ignored))
             }
 
         NameChanged name ->
@@ -1018,8 +973,8 @@ footerLine i18n =
             Html.p [] [ Html.text (I18n.tr i18n "app.footer" [ { placeholder = "geng", replacement = "Geng" } ]) ]
 
 
-{-| The theme and the language. "Auto" is the system's colours, and the
-browser's preferred language, which it names. -}
+{-| The language and the sound. "Auto" is the browser's preferred language,
+which it names. -}
 settings : Model -> Html Msg
 settings model =
     let
@@ -1035,12 +990,7 @@ settings model =
                 |> Maybe.withDefault "English"
     in
     Html.div [ A.class "settings" ]
-        [ picker (t "settings.theme")
-            [ { label = "◐ " ++ t "settings.themeAuto", chosen = model.theme == Auto, msg = ThemePicked Auto }
-            , { label = "☀ " ++ t "settings.themeLight", chosen = model.theme == Light, msg = ThemePicked Light }
-            , { label = "☾ " ++ t "settings.themeDark", chosen = model.theme == Dark, msg = ThemePicked Dark }
-            ]
-        , picker (t "settings.language")
+        [ picker (t "settings.language")
             (Array.pushFirst
                 { label = t "settings.languageAuto" ++ " (" ++ autoName ++ ")"
                 , chosen = model.language == ""
@@ -1913,14 +1863,6 @@ browserLanguages : Task x (Array String)
 
 @extern(js, "Page", "showLanguage")
 showLanguage : String -> Task x {}
-
-
-@extern(js, "Page", "savedTheme")
-savedTheme : Task x String
-
-
-@extern(js, "Page", "setTheme")
-setTheme : String -> Task x {}
 
 
 @extern(js, "Page", "fetchText")

@@ -4,10 +4,6 @@
     "footer": "Written in {{geng}}: one set of rules, compiled for the BEAM and for the browser."
   },
   "settings": {
-    "theme": "Theme",
-    "themeAuto": "Auto",
-    "themeLight": "Light",
-    "themeDark": "Dark",
     "language": "Language",
     "languageAuto": "Auto",
     "sound": "Sound",

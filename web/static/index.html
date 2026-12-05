@@ -5,16 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Story Point Saloon</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<script>
-  // The theme the reader chose (web/src/Ext/Page.js), put on before the page
-  // is drawn so that it never flashes the other one.
-  try { var t = localStorage.getItem("story-point-saloon-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
-</script>
 <style>
   /* Story Point Saloon. The page is a saloon's wall of pine planks; the
      table the cards are dealt on is green felt in a wooden rim; everything
-     to read is printed on playbill paper. By night the wood darkens and the
-     lamps come up. Cards run cool to hot with their estimate (--heat, set by
+     to read is printed on playbill paper. It is night, and the lamps are
+     lit. Cards run cool to hot with their estimate (--heat, set by
      web/src/Main.geng's cardLook). */
   @font-face {
     font-family: "Rye";
@@ -22,30 +17,6 @@
     font-display: swap;
   }
   :root {
-    --wall: #8e5528; --seam: rgba(52, 24, 6, 0.45); --grain: rgba(255, 225, 170, 0.07);
-    --on-wall: #fff4dc; --on-wall-muted: #f1d6a8;
-    --felt: #1e6a4c; --felt-deep: #11432f; --rim: #5a3516; --rim-light: #8a5a2b;
-    --paper: #fbf1dc; --paper-ink: #2b1a10; --paper-muted: #6e5440; --paper-line: #c9a87a;
-    --brass: #e8b43a; --brass-light: #f6d277; --brass-deep: #8a5a12;
-    --brick: #b5321f; --brick-light: #d9533d;
-    --card-light: 95%; --card-deep: 82%;
-    --display: "Rye", "Rockwell", "Georgia", serif;
-    color-scheme: light;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --wall: #2a1a12; --seam: rgba(0, 0, 0, 0.55); --grain: rgba(255, 210, 140, 0.035);
-      --on-wall: #f4e4c1; --on-wall-muted: #c9b08a;
-      --felt: #12402f; --felt-deep: #0a281d; --rim: #3b2414; --rim-light: #5c3a1e;
-      --paper: #35271c; --paper-ink: #f4e4c1; --paper-muted: #c9b08a; --paper-line: #6b4a2a;
-      --brass: #f2b544; --brass-light: #f8cf75; --brass-deep: #8a5a12;
-      --brick: #d8452f; --brick-light: #ef6a52;
-      --card-light: 88%; --card-deep: 70%;
-      color-scheme: dark;
-    }
-  }
-  :root[data-theme="dark"] {
     --wall: #2a1a12; --seam: rgba(0, 0, 0, 0.55); --grain: rgba(255, 210, 140, 0.035);
     --on-wall: #f4e4c1; --on-wall-muted: #c9b08a;
     --felt: #12402f; --felt-deep: #0a281d; --rim: #3b2414; --rim-light: #5c3a1e;
@@ -53,9 +24,10 @@
     --brass: #f2b544; --brass-light: #f8cf75; --brass-deep: #8a5a12;
     --brick: #d8452f; --brick-light: #ef6a52;
     --card-light: 88%; --card-deep: 70%;
+    --display: "Rye", "Rockwell", "Georgia", serif;
     color-scheme: dark;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  :root[data-theme="light"] { color-scheme: light; }
 
   * { box-sizing: border-box; }
   /* The wall: vertical planks with seams and a little grain, lit from above,

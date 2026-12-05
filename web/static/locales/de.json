@@ -4,10 +4,6 @@
     "footer": "Geschrieben in {{geng}}: ein Regelwerk, kompiliert für die BEAM und für den Browser."
   },
   "settings": {
-    "theme": "Design",
-    "themeAuto": "Automatisch",
-    "themeLight": "Hell",
-    "themeDark": "Dunkel",
     "language": "Sprache",
     "languageAuto": "Automatisch",
     "sound": "Ton",

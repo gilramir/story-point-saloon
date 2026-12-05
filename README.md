@@ -7,7 +7,7 @@ else's card until the last engineer has voted. Then the PM records the
 estimate the team agreed on and moves to the next story. At the end, the PM
 copies the session's summary as Markdown or downloads it as CSV.
 
-![The last engineer's view at night: three card backs dealt on the felt, the clock at 0:03, and "They're waiting for you" over a hand of cards from cool teal to hot red](docs/voting.png)
+![The last engineer's view: Ann's and Bo's cards dealt face down on the felt, a cactus and a fire tossed across the table, the clock at 0:02, and "They're waiting for you" over a hand of cards from cool teal to hot red](docs/voting.png)
 
 It is also an example of [Geng](https://geng-lang.org): one
 program whose rules are written once and compiled twice, for the BEAM (the
@@ -66,7 +66,7 @@ server) and for JavaScript (the page).
 - **The saloon.** The page is a wall of pine planks, the cards are dealt on
   green felt, and each card's colour runs from cool teal for the deck's
   lowest estimate to hot red for its highest, so a spread shows at a glance.
-  By night (the dark theme) the wood darkens and the lamps come up. Everyone
+  It is always night in the saloon, with the lamps lit. Everyone
   wears a hat in a colour they pick, and the PM wears the sheriff's star.
 - **Wanted.** Twenty seconds into a vote that is waiting on just one
   engineer, a wanted poster goes up with their name, and a tumbleweed rolls
@@ -95,8 +95,6 @@ server) and for JavaScript (the page).
   preferred languages that it has, and English otherwise; anyone can pick
   another at the foot of the page, and the browser keeps the choice. The
   summary is written in the language of whoever copies it.
-- **Light, dark or the system's colours**, picked at the foot of the page and
-  kept by the browser.
 
 ![The PM's view after a wide vote: Ann's 1 against Bo's and Cy's 13, and the showdown that asks Ann to explain first](docs/revealed.png)
 
