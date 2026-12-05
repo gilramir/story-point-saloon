@@ -139,7 +139,7 @@ type alias Member =
 their number. -}
 colors : Array String
 colors =
-    [ "red", "orange", "gold", "green", "teal", "blue", "purple", "pink" ]
+    [ "red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "white", "black" ]
 
 
 {-| How many seconds after the PM says go the vote opens. -}
@@ -157,7 +157,7 @@ limits =
 {-| What a member may toss across the table. -}
 reactions : Array String
 reactions =
-    [ "🤠", "🌵", "🔥", "🐎" ]
+    [ "🤠", "🌵", "🔥", "🐎", "🥃", "👏", "😂", "🤔", "🎯", "🐌", "💰", "🎉" ]
 
 
 {-| A person's name: 1 to 40 characters. A `String` becomes a `Name` only

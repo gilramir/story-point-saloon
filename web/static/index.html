@@ -242,6 +242,7 @@
   .check { display: flex; align-items: center; gap: 4px; margin-right: auto; }
 
   footer { margin-top: 36px; color: var(--muted); font-size: 13px; text-align: center; border-top: 2px solid var(--seam); padding-top: 16px; }
+  footer a { color: var(--brass-light); font-weight: 600; text-underline-offset: 2px; }
   .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; }
   .settings .picker { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
   .settings .picker > span { color: var(--fg); }
@@ -328,15 +329,27 @@
 
   /* Hats, drawn: a crown on a brim, in the member's colour; and the PM's
      sheriff's star. */
-  .hat { display: inline-block; position: relative; width: 26px; height: 15px; margin-right: 5px; vertical-align: -1px; }
-  .hat::before { content: ""; position: absolute; left: 6px; right: 6px; top: 0; height: 12px; border-radius: 5px 5px 2px 2px; background: var(--hat); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3); }
-  .hat::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 50%; background: var(--hat); filter: brightness(0.85); }
+  .hat {
+    display: inline-block; position: relative; width: 34px; height: 19px; margin-right: 5px; vertical-align: -3px;
+    filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55));
+  }
+  .hat::before, .hat::after {
+    content: ""; position: absolute; inset: 0;
+    -webkit-mask: var(--shape) center / contain no-repeat; mask: var(--shape) center / contain no-repeat;
+  }
+  /* A cowboy hat: a pinched crown on a brim that curls up at both ends. */
+  .hat::before {
+    --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 36'%3E%3Cpath d='M2 13 C3 24 16 34 32 34 C48 34 61 24 62 13 C59 21 52 26 45 26 C46 18 45.5 10 42 5.5 C39 2 35.5 3 32 8 C28.5 3 25 2 22 5.5 C18.5 10 18 18 19 26 C12 26 5 21 2 13 Z'/%3E%3C/svg%3E");
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(0, 0, 0, 0.22)), var(--hat);
+  }
+  /* Its band. */
+  .hat::after { --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 36'%3E%3Cpath d='M18.6 20.5 C26 22.5 38 22.5 45.4 20.5 L45 26 C37 28 27 28 19 26 Z'/%3E%3C/svg%3E"); background: var(--band, rgba(40, 20, 8, 0.55)); }
   .hat-red { --hat: #d6402b; } .hat-orange { --hat: #e8811f; } .hat-gold { --hat: #e2b23a; } .hat-green { --hat: #3f9b4c; }
   .hat-teal { --hat: #22a39a; } .hat-blue { --hat: #3a72d0; } .hat-purple { --hat: #8a50c7; } .hat-pink { --hat: #e2669f; }
-  .hat-pick { background: transparent; border-color: var(--line); box-shadow: none; padding: 6px 8px 4px; }
-  .hat-pick .hat { width: 30px; height: 18px; margin: 0; }
-  .hat-pick .hat::before { left: 7px; right: 7px; height: 14px; }
-  .hat-pick .hat::after { height: 6px; }
+  .hat-white { --hat: #f7f1e3; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+  .hat-black { --hat: #26201c; --band: #c9a24a; filter: drop-shadow(0 0 1px rgba(255, 236, 200, 0.75)); }
+  .hat-pick { background: transparent; border-color: var(--line); box-shadow: none; padding: 6px 8px; }
+  .hat-pick .hat { width: 46px; height: 26px; margin: 0; }
   .hat-pick.chosen { background: var(--paper); border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass-light); }
   .lobby > .picker > span { color: var(--fg); font-weight: 600; }
   .badge { color: var(--brass-light); margin-left: 4px; text-shadow: 0 0 6px rgba(246, 210, 119, 0.8), 0 1px 0 #000; }

@@ -125,7 +125,7 @@ await check("joining by code ignores its case, and everyone sees everyone", asyn
 await check("each member has a hat: the colour asked for, or one by number", async () => {
   const hats = four.room.members.map((m) => m.color);
   assert.equal(hats[1], "teal");
-  for (const hat of hats) assert.ok(["red", "orange", "gold", "green", "teal", "blue", "purple", "pink"].includes(hat), hat);
+  for (const hat of hats) assert.ok(["red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "white", "black"].includes(hat), hat);
 });
 
 await check("a reaction tossed is sent to everyone, once a second, and only the room's own", async () => {

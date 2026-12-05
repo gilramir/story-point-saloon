@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "Story Point Saloon",
-    "footer": "Escrito en Geng: un mismo conjunto de reglas, compilado para la BEAM y para el navegador."
+    "footer": "Escrito en {{geng}}: un mismo conjunto de reglas, compilado para la BEAM y para el navegador."
   },
   "settings": {
     "theme": "Tema",
@@ -179,7 +179,9 @@
     "teal": "Turquesa",
     "blue": "Azul",
     "purple": "Morado",
-    "pink": "Rosa"
+    "pink": "Rosa",
+    "white": "Blanco",
+    "black": "Negro"
   },
   "badge": {
     "sheriff": "Sheriff: es el PM"
