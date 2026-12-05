@@ -31,12 +31,18 @@ it without a network.
 **One PM and any number of engineers and observers.** The PM made the room,
 and the room knows them by their token from the start, so the PM is still the
 PM when the room has to start again.
-Engineers vote; observers watch. The PM sets the story's label, reveals the
-votes early if someone has wandered off, asks for a re-vote, records the
-estimate the team agreed on, and switches the deck between rounds.
+Engineers vote; observers watch. The PM sets the story's label, explains the
+story, says go, stops the vote early if someone has wandered off, asks for a
+re-vote, records the estimate the team agreed on, and switches the deck
+before a vote starts.
 
-**The votes are revealed when the last connected engineer votes**, or when the
-PM says so. Until then an engineer may change their vote, and nobody else
+**A round is explained, then voted on, then revealed.** Nobody can vote
+until the PM says go ([`Start`](#Action)), so that the story is heard
+first; the room keeps the second the vote started, on its own clock, so
+everyone can see how long it is taking. **The votes are revealed when the
+last connected engineer votes**, or when the PM stops the vote, and the round
+keeps how long the voting took. A re-vote goes back to explaining. Until the
+reveal an engineer may change their vote, and nobody else
 learns what it is: [`viewFor`](#viewFor) is the only way a room leaves the
 server, and before the reveal it shows another person's vote as
 [`Voted`](#Shown), never the card.
@@ -124,10 +130,13 @@ type alias Name =
     (name : String where 1 <= String.count name && String.count name <= 40)
 
 
-{-| Whether the round's votes are still hidden. -}
+{-| Where the round is: the PM explaining the story, the vote running since
+a second on the room's clock, or the votes revealed, with how many seconds
+the voting took. -}
 type Phase
-    = Voting
-    | Revealed
+    = Explaining
+    | Voting { since : Int }
+    | Revealed { took : Int }
 
 
 {-| A round the PM recorded: its label, the deck it was voted with, each
@@ -163,7 +172,7 @@ new made =
     { code = made.code
     , pm = made.pm
     , deck = made.deck
-    , phase = Voting
+    , phase = Explaining
     , round = 1
     , label = ""
     , votes = Dict.empty
@@ -251,17 +260,17 @@ type JoinRefusal
     | OpenElsewhere
 
 
-{-| A member's connection closed. Their vote stays, but the round no longer
-waits for them: if every engineer still here has voted, the votes are
-revealed. -}
-leave : Int -> Room -> Room
-leave id room =
-    settle
+{-| A member's connection closed, at `now` on the room's clock. Their vote
+stays, but the round no longer waits for them: if every engineer still here
+has voted, the votes are revealed. -}
+leave : { id : Int, now : Int } -> Room -> Room
+leave gone room =
+    settle gone.now
         { room
             | members =
                 Array.map
                     (\m ->
-                        if m.id == id then
+                        if m.id == gone.id then
                             { m | connected = False }
 
                         else
@@ -277,9 +286,12 @@ connectedCount room =
     Array.keepIf .connected room.members |> Array.length
 
 
-{-| What a member asks the room to do. -}
+{-| What a member asks the room to do. `Start` is the PM's "go", once the
+story has been explained; `Reveal` is the PM stopping the vote and counting
+it before everyone has voted. -}
 type Action
-    = Vote { card : String }
+    = Start
+    | Vote { card : String }
     | Withdraw
     | Reveal
     | Revote
@@ -296,6 +308,8 @@ type Refusal
     = NotInRoom
     | PmOnly
     | EngineersOnly
+    | NotStarted
+    | AlreadyStarted
     | AlreadyRevealed
     | NoSuchCard { card : String }
     | RevealFirst
@@ -305,12 +319,17 @@ type Refusal
     | NotUnderstood
 
 
-{-| A member acts. The answer is the room after it, or why the room refused:
-an action for another role, a card the deck does not have, a vote after the
-reveal, a deck switch once someone has voted. -}
-act : Int -> Action -> Room -> Result Refusal Room
-act id action room =
-    when Array.findFirst (\m -> m.id == id) room.members is
+{-| Member `by` acts, at `now` on the room's clock (whole seconds, counted
+by whoever runs the room). The answer is the room after it, or why the room
+refused: an action for another role, a vote before the PM said go or after
+the reveal, a card the deck does not have, a deck switch once the vote has
+started.
+
+A vote that is the last one counts the votes there and then, and the round
+remembers how long the voting took. -}
+act : { by : Int, now : Int } -> Action -> Room -> Result Refusal Room
+act { by, now } action room =
+    when Array.findFirst (\m -> m.id == by) room.members is
         Nothing ->
             Err NotInRoom
 
@@ -325,45 +344,69 @@ act id action room =
 
                     else
                         Err PmOnly
+
+                voting change =
+                    when room.phase is
+                        Explaining ->
+                            Err NotStarted
+
+                        Voting _ ->
+                            change {}
+
+                        Revealed _ ->
+                            Err AlreadyRevealed
             in
             when action is
+                Start ->
+                    pmOnly
+                        (\_ ->
+                            when room.phase is
+                                Explaining ->
+                                    Ok { room | phase = Voting { since = now } }
+
+                                Voting _ ->
+                                    Err AlreadyStarted
+
+                                Revealed _ ->
+                                    Err AlreadyRevealed
+                        )
+
                 Vote { card } ->
                     if member.role /= Engineer then
                         Err EngineersOnly
 
-                    else if room.phase == Revealed then
-                        Err AlreadyRevealed
-
-                    else if not (Deck.isCard room.deck card) then
-                        Err (NoSuchCard { card = card })
-
                     else
-                        Ok (settle { room | votes = Dict.set id card room.votes })
+                        voting
+                            (\_ ->
+                                if not (Deck.isCard room.deck card) then
+                                    Err (NoSuchCard { card = card })
+
+                                else
+                                    Ok (settle now { room | votes = Dict.set by card room.votes })
+                            )
 
                 Withdraw ->
-                    if room.phase == Revealed then
-                        Err AlreadyRevealed
-
-                    else
-                        Ok { room | votes = Dict.remove id room.votes }
+                    voting (\_ -> Ok { room | votes = Dict.remove by room.votes })
 
                 Reveal ->
-                    pmOnly (\_ -> Ok { room | phase = Revealed })
+                    pmOnly (\_ -> voting (\_ -> Ok (reveal now room)))
 
                 Revote ->
-                    pmOnly (\_ -> Ok { room | phase = Voting, votes = Dict.empty })
+                    pmOnly (\_ -> Ok { room | phase = Explaining, votes = Dict.empty })
 
                 Accept { estimate } ->
                     pmOnly
                         (\_ ->
-                            if room.phase /= Revealed then
-                                Err RevealFirst
+                            when room.phase is
+                                Revealed _ ->
+                                    if not (Array.member estimate (Deck.estimates room.deck)) then
+                                        Err (NoSuchEstimate { estimate = estimate })
 
-                            else if not (Array.member estimate (Deck.estimates room.deck)) then
-                                Err (NoSuchEstimate { estimate = estimate })
+                                    else
+                                        Ok (nextRound (record estimate room))
 
-                            else
-                                Ok (nextRound (record estimate room))
+                                _ ->
+                                    Err RevealFirst
                         )
 
                 SetLabel { label } ->
@@ -372,11 +415,11 @@ act id action room =
                 SwitchDeck { deck } ->
                     pmOnly
                         (\_ ->
-                            if not (Dict.isEmpty room.votes) || room.phase == Revealed then
-                                Err DeckLocked
+                            if room.phase == Explaining then
+                                Ok { room | deck = deck }
 
                             else
-                                Ok { room | deck = deck }
+                                Err DeckLocked
                         )
 
 
@@ -406,11 +449,12 @@ record estimate room =
     }
 
 
-{-| The next round: no votes, no label, and the members who left forgotten. -}
+{-| The next round: explaining again, no votes, no label, and the members who
+left forgotten. -}
 nextRound : Room -> Room
 nextRound room =
     { room
-        | phase = Voting
+        | phase = Explaining
         , round = room.round + 1
         , label = ""
         , votes = Dict.empty
@@ -418,16 +462,27 @@ nextRound room =
     }
 
 
+{-| Count the votes, at `now`: the voting took from its start until then. -}
+reveal : Int -> Room -> Room
+reveal now room =
+    when room.phase is
+        Voting { since } ->
+            { room | phase = Revealed { took = max 0 (now - since) } }
+
+        _ ->
+            room
+
+
 {-| Reveal the votes once every connected engineer has voted, if there is
 at least one. -}
-settle : Room -> Room
-settle room =
+settle : Int -> Room -> Room
+settle now room =
     let
         waiting =
             Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
     in
-    if room.phase == Voting && not (Array.isEmpty waiting) && Array.all (\m -> Dict.member m.id room.votes) waiting then
-        { room | phase = Revealed }
+    if not (Array.isEmpty waiting) && Array.all (\m -> Dict.member m.id room.votes) waiting then
+        reveal now room
 
     else
         room
@@ -456,6 +511,7 @@ type alias View =
     , you : Int
     , deck : Deck
     , phase : Phase
+    , now : Int
     , round : Int
     , label : String
     , members : Array MemberView
@@ -463,14 +519,25 @@ type alias View =
     }
 
 
-{-| The room as the member `you` sees it. Before the reveal, they see their
-own card and only whether each of the others has voted. -}
-viewFor : Int -> Room -> View
-viewFor you room =
+{-| The room as the member `you` sees it, at `now` on the room's clock, so
+that a page can show how long the vote has run. Before the reveal, they see
+their own card and only whether each of the others has voted. -}
+viewFor : { you : Int, now : Int } -> Room -> View
+viewFor { you, now } room =
+    let
+        revealed =
+            when room.phase is
+                Revealed _ ->
+                    True
+
+                _ ->
+                    False
+    in
     { code = room.code
     , you = you
     , deck = room.deck
     , phase = room.phase
+    , now = now
     , round = room.round
     , label = room.label
     , members =
@@ -486,7 +553,7 @@ viewFor you room =
                             NotVoted
 
                         Just card ->
-                            if room.phase == Revealed || m.id == you then
+                            if revealed || m.id == you then
                                 Card card
 
                             else

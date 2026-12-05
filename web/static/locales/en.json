@@ -61,17 +61,28 @@
     "soon": "{{voted}} of {{engineers}} have voted. Your turn.",
     "last": "Everyone else has voted. They're waiting for you."
   },
+  "explain": {
+    "wait": "The PM is explaining the story. Voting starts when they say go."
+  },
+  "clock": {
+    "voting": "Voting",
+    "took": "Voting took"
+  },
   "tally": {
     "agree": "Everyone agrees: {{spread}}",
-    "spread": "Spread: {{spread}}"
+    "spread": "Spread: {{spread}}",
+    "agreeVoters": "Everyone who voted agrees: {{spread}}",
+    "notVoted_one": "{{names}} did not vote.",
+    "notVoted_other": "{{names}} did not vote."
   },
   "pm": {
     "recordTitle": "Record the estimate",
     "record": "Record {{estimate}} and go to the next story",
     "voteAgain": "Vote again",
-    "revealNow": "Reveal now",
     "clearVotes": "Clear the votes",
-    "deckHint": "The deck can change before anyone votes."
+    "go": "Go!",
+    "goHint": "Explain the story, then say go. Nobody can vote until you do.",
+    "stop": "Stop and count the votes"
   },
   "history": {
     "title": "Estimated so far",
@@ -113,7 +124,9 @@
     "noSuchEstimate": "There is no {{estimate}} estimate in this deck.",
     "deckLocked": "Switch the deck before anyone votes.",
     "alreadyJoined": "You have already joined.",
-    "notUnderstood": "The server did not understand that."
+    "notUnderstood": "The server did not understand that.",
+    "notStarted": "The vote has not started yet.",
+    "alreadyStarted": "The vote has already started."
   },
   "title": {
     "voting": "({{voted}}/{{engineers}} voted) Agile Ballpark",

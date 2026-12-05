@@ -211,6 +211,12 @@ refusal why =
         EngineersOnly ->
             say "refusal.engineersOnly"
 
+        NotStarted ->
+            say "refusal.notStarted"
+
+        AlreadyStarted ->
+            say "refusal.alreadyStarted"
+
         AlreadyRevealed ->
             say "refusal.alreadyRevealed"
 

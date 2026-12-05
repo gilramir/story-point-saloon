@@ -139,6 +139,9 @@ encodeClient message =
 encodeAction : Action -> Value
 encodeAction action =
     when action is
+        Start ->
+            tagged "start" []
+
         Vote { card } ->
             tagged "vote" [ { key = "card", value = Encode.string card } ]
 
@@ -230,6 +233,9 @@ clientDecoder kind =
         "withdraw" ->
             act (Decode.succeed Withdraw)
 
+        "start" ->
+            act (Decode.succeed Start)
+
         "reveal" ->
             act (Decode.succeed Reveal)
 
@@ -268,7 +274,8 @@ encodeView view =
         [ { key = "code", value = Encode.string view.code }
         , { key = "you", value = Encode.int view.you }
         , { key = "deck", value = Encode.string (Deck.name view.deck) }
-        , { key = "revealed", value = Encode.bool (view.phase == Revealed) }
+        , { key = "phase", value = encodePhase view.phase }
+        , { key = "now", value = Encode.int view.now }
         , { key = "round", value = Encode.int view.round }
         , { key = "label", value = Encode.string view.label }
         , { key = "members", value = Encode.array encodeMember view.members }
@@ -339,19 +346,59 @@ decodeServer text =
         |> Result.mapError Decode.errorToString
 
 
+{-| The phase as `{"is": "explaining"}`, `{"is": "voting", "since": 12}` or
+`{"is": "revealed", "took": 95}`, in seconds on the room's clock. -}
+encodePhase : Phase -> Value
+encodePhase phase =
+    Encode.object
+        (when phase is
+            Explaining ->
+                [ { key = "is", value = Encode.string "explaining" } ]
+
+            Voting { since } ->
+                [ { key = "is", value = Encode.string "voting" }, { key = "since", value = Encode.int since } ]
+
+            Revealed { took } ->
+                [ { key = "is", value = Encode.string "revealed" }, { key = "took", value = Encode.int took } ]
+        )
+
+
+phaseDecoder : Decoder Phase
+phaseDecoder =
+    Decode.field "is" Decode.string
+        |> Decode.andThen
+            (\name ->
+                when name is
+                    "explaining" ->
+                        Decode.succeed Explaining
+
+                    "voting" ->
+                        Decode.map (\since -> Voting { since = since }) (Decode.field "since" Decode.int)
+
+                    "revealed" ->
+                        Decode.map (\took -> Revealed { took = took }) (Decode.field "took" Decode.int)
+
+                    _ ->
+                        Decode.fail ("no phase named " ++ name)
+            )
+
+
 viewDecoder : Decoder View
 viewDecoder =
+    Decode.map2 (\view now -> { view | now = now })
+        viewWithoutNow
+        (Decode.field "now" Decode.int)
+
+
+viewWithoutNow : Decoder View
+viewWithoutNow =
     Decode.map8
-        (\code you deck revealed round label members history ->
+        (\code you deck phase round label members history ->
             { code = code
             , you = you
             , deck = deck
-            , phase =
-                if revealed then
-                    Revealed
-
-                else
-                    Voting
+            , phase = phase
+            , now = 0
             , round = round
             , label = label
             , members = members
@@ -361,7 +408,7 @@ viewDecoder =
         (Decode.field "code" Decode.string)
         (Decode.field "you" Decode.int)
         (Decode.field "deck" deckDecoder)
-        (Decode.field "revealed" Decode.bool)
+        (Decode.field "phase" phaseDecoder)
         (Decode.field "round" Decode.int)
         (Decode.field "label" Decode.string)
         (Decode.field "members" (Decode.array memberDecoder))
@@ -432,6 +479,12 @@ encodeRefusal refusal =
         EngineersOnly ->
             code "engineers-only"
 
+        NotStarted ->
+            code "not-started"
+
+        AlreadyStarted ->
+            code "already-started"
+
         AlreadyRevealed ->
             code "already-revealed"
 
@@ -465,6 +518,12 @@ refusalDecoder code =
 
         "engineers-only" ->
             Decode.succeed EngineersOnly
+
+        "not-started" ->
+            Decode.succeed NotStarted
+
+        "already-started" ->
+            Decode.succeed AlreadyStarted
 
         "already-revealed" ->
             Decode.succeed AlreadyRevealed

@@ -101,6 +101,12 @@
   /* A card back is dealt onto the table when someone votes. */
   .card.back { animation: deal 0.35s ease-out; }
   @keyframes deal { from { transform: translateY(-14px) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .turn.explaining { color: var(--ink); }
+  .clock { display: flex; align-items: baseline; gap: 10px; margin-top: 16px; }
+  .clock-label { color: var(--muted); }
+  .clock-time { font: 600 28px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .clock.running .clock-time { color: var(--accent); }
+  button.go { font-size: 20px; font-weight: 700; padding: 12px 32px; }
   .tally { margin-top: 16px; }
   .verdict { font-size: 18px; font-weight: 600; }
   .bars { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }

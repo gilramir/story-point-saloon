@@ -37,7 +37,9 @@ import Beam.Client as Client exposing (CallError)
 import Beam.Process as Process exposing (Pid)
 import Beam.Server as Server
 import Dict exposing (Dict)
+import Int64
 import Task exposing (Task)
+import Time
 
 
 {-| How long an empty room waits for someone to come back, in milliseconds. -}
@@ -47,7 +49,8 @@ idleTimeout =
 
 
 type alias State =
-    { room : Room
+    { born : Int64
+    , room : Room
     , sockets : Dict Int { pid : Pid, connection : Int }
     , connections : Int
     , emptied : Int
@@ -73,12 +76,16 @@ spec made =
     Server.spec
         { init =
             Server.init
-                (Task.succeed
-                    { room = Room.new made
-                    , sockets = Dict.empty
-                    , connections = 0
-                    , emptied = 0
-                    }
+                (Time.now
+                    |> Task.map
+                        (\started ->
+                            { born = Time.posixToMillis started
+                            , room = Room.new made
+                            , sockets = Dict.empty
+                            , connections = 0
+                            , emptied = 0
+                            }
+                        )
                 )
         , handleCall = handleCall
         }
@@ -162,34 +169,48 @@ joinAs who name state =
                 |> Task.map (\_ -> { reply = Ok joined.id, state = next })
 
 
+{-| The room's clock: whole seconds since the room's process started. The
+room counts in these, which an `Int` holds for 68 years, and the pages
+see only differences of them, so no two clocks need to agree. -}
+clock : State -> Task Never Int
+clock state =
+    Time.now
+        |> Task.map (\t -> Int64.toInt ((Time.posixToMillis t - state.born) // 1000))
+
+
 handleCast : Submitted -> Server.Cast State
 handleCast (Submitted { id, text }) =
     Server.cast
         (\state ->
-            let
-                result =
-                    when Protocol.decodeClient text is
-                        Ok (Act action) ->
-                            Room.act id action state.room
-
-                        Ok _ ->
-                            Err Room.AlreadyJoined
-
-                        Err _ ->
-                            Err Room.NotUnderstood
-            in
-            when result is
-                Ok room ->
-                    let
-                        next =
-                            { state | room = room }
-                    in
-                    broadcast next |> Task.map (\_ -> next)
-
-                Err refusal ->
-                    tell id (Refused refusal) state
-                        |> Task.map (\_ -> state)
+            clock state |> Task.andThen (\now -> apply now id text state)
         )
+
+
+apply : Int -> Int -> String -> State -> Task Never State
+apply now id text state =
+    let
+        result =
+            when Protocol.decodeClient text is
+                Ok (Act action) ->
+                    Room.act { by = id, now = now } action state.room
+
+                Ok _ ->
+                    Err Room.AlreadyJoined
+
+                Err _ ->
+                    Err Room.NotUnderstood
+    in
+    when result is
+        Ok room ->
+            let
+                next =
+                    { state | room = room }
+            in
+            broadcast next |> Task.map (\_ -> next)
+
+        Err refusal ->
+            tell id (Refused refusal) state
+                |> Task.map (\_ -> state)
 
 
 handleInfo : Info -> Server.Cast State
@@ -206,16 +227,20 @@ handleInfo info =
                                 Task.succeed (Server.Continue state)
 
                             else
-                                let
-                                    next =
-                                        { state
-                                            | room = Room.leave id state.room
-                                            , sockets = Dict.remove id state.sockets
-                                        }
-                                in
-                                broadcast next
-                                    |> Task.andThen (\_ -> idleCheck next)
-                                    |> Task.map Server.Continue
+                                clock state
+                                    |> Task.andThen
+                                        (\now ->
+                                            let
+                                                next =
+                                                    { state
+                                                        | room = Room.leave { id = id, now = now } state.room
+                                                        , sockets = Dict.remove id state.sockets
+                                                    }
+                                            in
+                                            broadcast next
+                                                |> Task.andThen (\_ -> idleCheck next)
+                                                |> Task.map Server.Continue
+                                        )
 
                         Nothing ->
                             Task.succeed (Server.Continue state)
@@ -245,16 +270,21 @@ idleCheck state =
         Task.succeed state
 
 
-{-| Send every connected member the room as they see it. -}
+{-| Send every connected member the room as they see it, and the room's
+clock now. -}
 broadcast : State -> Task Never {}
 broadcast state =
-    Dict.foldl
-        (\id socket before ->
-            before
-                |> Task.andThen (\_ -> Process.send socket.pid (Protocol.encodeServer (State (Room.viewFor id state.room))))
-        )
-        (Task.succeed {})
-        state.sockets
+    clock state
+        |> Task.andThen
+            (\now ->
+                Dict.foldl
+                    (\id socket before ->
+                        before
+                            |> Task.andThen (\_ -> Process.send socket.pid (Protocol.encodeServer (State (Room.viewFor { you = id, now = now } state.room))))
+                    )
+                    (Task.succeed {})
+                    state.sockets
+            )
 
 
 tell : Int -> ServerMessage -> State -> Task Never {}

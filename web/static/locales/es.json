@@ -61,17 +61,28 @@
     "soon": "{{voted}} de {{engineers}} han votado. Te toca.",
     "last": "Todos los demás ya votaron. Te están esperando."
   },
+  "explain": {
+    "wait": "El PM está explicando la historia. La votación empieza cuando dé la salida."
+  },
+  "clock": {
+    "voting": "Votando",
+    "took": "La votación duró"
+  },
   "tally": {
     "agree": "Todos están de acuerdo: {{spread}}",
-    "spread": "Rango: {{spread}}"
+    "spread": "Rango: {{spread}}",
+    "agreeVoters": "Todos los que votaron están de acuerdo: {{spread}}",
+    "notVoted_one": "{{names}} no votó.",
+    "notVoted_other": "{{names}} no votaron."
   },
   "pm": {
     "recordTitle": "Registrar la estimación",
     "record": "Registrar {{estimate}} y pasar a la siguiente historia",
     "voteAgain": "Votar de nuevo",
-    "revealNow": "Revelar ya",
     "clearVotes": "Borrar los votos",
-    "deckHint": "La baraja se puede cambiar antes de que alguien vote."
+    "go": "¡Ya!",
+    "goHint": "Explica la historia y luego da la salida. Nadie puede votar hasta entonces.",
+    "stop": "Cerrar y contar los votos"
   },
   "history": {
     "title": "Estimado hasta ahora",
@@ -113,7 +124,9 @@
     "noSuchEstimate": "Esta baraja no tiene la estimación {{estimate}}.",
     "deckLocked": "Cambia la baraja antes de que alguien vote.",
     "alreadyJoined": "Ya te uniste.",
-    "notUnderstood": "El servidor no entendió eso."
+    "notUnderstood": "El servidor no entendió eso.",
+    "notStarted": "La votación todavía no ha empezado.",
+    "alreadyStarted": "La votación ya empezó."
   },
   "title": {
     "voting": "({{voted}}/{{engineers}} votaron) Agile Ballpark",

@@ -119,6 +119,20 @@ await check("joining by code ignores its case, and everyone sees everyone", asyn
   assert.deepEqual(four.room.members.map((m) => [m.name, m.role]), [["Pat", "pm"], ["Ann", "engineer"], ["Bo", "engineer"], ["Oz", "observer"]]);
 });
 
+await check("nobody votes until the PM says go, and then the clock runs", async () => {
+  assert.deepEqual(four.room.phase, { is: "explaining" });
+  send(ann, { type: "vote", card: "5" });
+  const early = await next(ann, (m) => m.type === "refused", "an early vote's refusal");
+  assert.equal(early.code, "not-started");
+  send(ann, { type: "start" });
+  assert.equal((await next(ann, (m) => m.type === "refused", "Ann's go refused")).code, "pm-only");
+  send(pm, { type: "start" });
+  for (const p of [pm, ann, bo, oz]) {
+    const seen = await next(p, state((r) => r.phase.is === "voting"), "the vote starting");
+    assert.ok(seen.room.now - seen.room.phase.since >= 0 && seen.room.now - seen.room.phase.since <= 1);
+  }
+});
+
 await check("a hidden vote reaches only its voter", async () => {
   send(ann, { type: "vote", card: "21" });
   const own = await next(ann, state((r) => named(r, "Ann").voted), "Ann's vote");
@@ -140,7 +154,8 @@ await check("only the PM reveals", async () => {
 await check("the last engineer's vote reveals every card to everyone", async () => {
   send(bo, { type: "vote", card: "8" });
   for (const p of [pm, ann, bo, oz]) {
-    const seen = await next(p, state((r) => r.revealed), "the reveal");
+    const seen = await next(p, state((r) => r.phase.is === "revealed"), "the reveal");
+    assert.equal(typeof seen.room.phase.took, "number");
     assert.deepEqual([named(seen.room, "Ann").card, named(seen.room, "Bo").card], ["21", "8"]);
   }
 });
@@ -148,10 +163,22 @@ await check("the last engineer's vote reveals every card to everyone", async () 
 await check("the PM records the estimate and the next story starts", async () => {
   send(pm, { type: "accept", estimate: "13" });
   const seen = await next(pm, state((r) => r.round === 2), "round 2");
-  assert.equal(seen.room.revealed, false);
+  assert.deepEqual(seen.room.phase, { is: "explaining" });
   assert.deepEqual(seen.room.history, [
     { number: 1, label: "", deck: "fibonacci", agreed: "13", votes: [{ name: "Ann", card: "21" }, { name: "Bo", card: "8" }] },
   ]);
+});
+
+await check("the PM may stop the vote before everyone has voted", async () => {
+  send(pm, { type: "start" });
+  await next(bo, state((r) => r.phase.is === "voting"), "round 2's vote");
+  send(bo, { type: "vote", card: "3" });
+  await next(pm, state((r) => named(r, "Bo").voted), "Bo voted");
+  send(pm, { type: "reveal" });
+  const seen = await next(oz, state((r) => r.phase.is === "revealed"), "the early count");
+  assert.deepEqual([named(seen.room, "Ann").voted, named(seen.room, "Bo").card], [false, "3"]);
+  send(pm, { type: "revote" });
+  await next(pm, state((r) => r.phase.is === "explaining"), "back to explaining");
 });
 
 await check("someone who reconnects is the same person", async () => {

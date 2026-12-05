@@ -23,8 +23,10 @@ import Html exposing (Html)
 import Html.Attributes as A
 import Html.Events as E
 import I18n exposing (I18n, Text, say, sayWith)
+import Int64
 import Process
 import Task exposing (Task)
+import Time
 import WebSocket exposing (WebSocket)
 
 
@@ -55,6 +57,7 @@ type alias Model =
     , language : String
     , preferred : Array String
     , theme : Theme
+    , tick : Int64
     }
 
 
@@ -74,7 +77,7 @@ type Screen
 
 
 type alias InRoomState =
-    { socket : WebSocket, hello : ClientMessage, room : View, label : String, estimate : String }
+    { socket : WebSocket, hello : ClientMessage, room : View, arrived : Int64, label : String, estimate : String }
 
 
 {-| The colours: the system's, or light or dark whatever the system says. -}
@@ -125,6 +128,7 @@ initial =
     , language = ""
     , preferred = []
     , theme = Auto
+    , tick = Int64.fromInt 0
     }
 
 
@@ -142,6 +146,8 @@ type Msg
     | Listening Listener
     | Opened WebSocket
     | Received String
+    | Arrived { text : String, at : Time.Posix }
+    | Tick Time.Posix
     | Closed WebSocket.Close
     | Reconnect
     | TakeOver
@@ -260,7 +266,21 @@ update msg model =
                         , theme = themeFromName saved.theme
                     }
             in
-            { model = next, command = load next }
+            { model = next
+            , command =
+                Command.batch
+                    [ load next
+                    , Command.listen
+                        (\source ->
+                            Time.every 250 source Tick
+                                |> Task.map (\timer -> Command.listener (Time.cancel timer))
+                        )
+                        Listening
+                    ]
+            }
+
+        Tick at ->
+            just { model | tick = Time.posixToMillis at }
 
         Loaded (Ok i18n) ->
             let
@@ -348,7 +368,10 @@ update msg model =
                     just model
 
         Received text ->
-            received text model
+            { model = model, command = Command.perform (Time.now |> Task.map (\at -> Arrived { text = text, at = at })) }
+
+        Arrived { text, at } ->
+            received text (Time.posixToMillis at) { model | tick = Time.posixToMillis at }
 
         Closed close ->
             closed close model
@@ -498,8 +521,10 @@ withRoom model task =
             just model
 
 
-received : String -> Model -> { model : Model, command : Command Msg }
-received text model =
+{-| A message from the room, which arrived at `arrived` on this browser's
+clock. -}
+received : String -> Int64 -> Model -> { model : Model, command : Command Msg }
+received text arrived model =
     when Protocol.decodeServer text is
         Ok (State room) ->
             let
@@ -517,7 +542,7 @@ received text model =
                         }
 
                 fresh socket =
-                    { socket = socket, hello = hello, room = room, label = room.label, estimate = suggested room }
+                    { socket = socket, hello = hello, room = room, arrived = arrived, label = room.label, estimate = suggested room }
             in
             when model.screen is
                 Connected { socket } ->
@@ -543,14 +568,14 @@ received text model =
                                 r.label
 
                         estimate =
-                            if room.phase == Revealed && r.room.phase == Revealed && room.round == r.room.round then
+                            if revealed room && revealed r.room && room.round == r.room.round then
                                 r.estimate
 
                             else
                                 suggested room
 
                         next =
-                            { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
+                            { model | screen = InRoom { r | room = room, hello = hello, arrived = arrived, label = label, estimate = estimate } }
                     in
                     { model = next, command = retitle next }
 
@@ -579,10 +604,10 @@ retitle model =
                         p =
                             Room.progress r.room
                     in
-                    if r.room.phase == Revealed then
+                    if revealed r.room then
                         I18n.t i18n "title.revealed"
 
-                    else if p.engineers > 0 then
+                    else if voting r.room && p.engineers > 0 then
                         I18n.tr i18n
                             "title.voting"
                             [ { placeholder = "voted", replacement = String.fromInt p.voted }
@@ -596,6 +621,26 @@ retitle model =
                     I18n.t i18n "app.name"
     in
     Command.perform (setTitle title |> Task.map (\_ -> Ignored))
+
+
+revealed : View -> Bool
+revealed room =
+    when room.phase is
+        Revealed _ ->
+            True
+
+        _ ->
+            False
+
+
+voting : View -> Bool
+voting room =
+    when room.phase is
+        Voting _ ->
+            True
+
+        _ ->
+            False
 
 
 {-| The estimate to offer the PM: what most voted for, or the deck's lowest. -}
@@ -908,11 +953,25 @@ roomView model r =
     Html.div [ A.class "room" ]
         [ storyView i18n myRole r
         , Html.div [ A.class "table" ] (Array.map (seat i18n room) room.members)
-        , if room.phase == Revealed then
-            tallyView i18n room
+        , when room.phase is
+            Explaining ->
+                if myRole == Pm then
+                    Html.text ""
 
-          else
-            votingProgress i18n room
+                else
+                    Html.p [ A.class "turn explaining" ] [ Html.text (I18n.t i18n "explain.wait") ]
+
+            Voting { since } ->
+                Html.div []
+                    [ clock i18n "clock.voting" True (elapsed model r since)
+                    , votingProgress i18n room
+                    ]
+
+            Revealed { took } ->
+                Html.div []
+                    [ clock i18n "clock.took" False took
+                    , tallyView i18n room
+                    ]
         , if myRole == Engineer then
             hand i18n room me
 
@@ -925,6 +984,27 @@ roomView model r =
             Html.text ""
         , historyView model room
         ]
+
+
+{-| How long the vote has been running, in seconds: the room's clock when
+its last message was sent, and this browser's since that arrived. -}
+elapsed : Model -> InRoomState -> Int -> Int
+elapsed model r since =
+    max 0 (Int64.toInt ((Int64.fromInt (1000 * (r.room.now - since)) + model.tick - r.arrived) // 1000))
+
+
+clock : I18n -> String -> Bool -> Int -> Html Msg
+clock i18n key running seconds =
+    Html.div [ A.classList [ { name = "clock", on = True }, { name = "running", on = running } ] ]
+        [ Html.span [ A.class "clock-label" ] [ Html.text (I18n.t i18n key) ]
+        , Html.span [ A.class "clock-time" ] [ Html.text (minutesAndSeconds seconds) ]
+        ]
+
+
+{-| "0:07", "2:34", "75:00". -}
+minutesAndSeconds : Int -> String
+minutesAndSeconds seconds =
+    String.fromInt (seconds // 60) ++ ":" ++ String.padLeft 2 '0' (String.fromInt (modBy 60 seconds))
 
 
 storyView : I18n -> Role -> InRoomState -> Html Msg
@@ -1064,20 +1144,34 @@ tallyView i18n room =
 
         most =
             Array.foldl (\c m -> max c.count m) 1 counted.counts
+
+        -- the engineers the PM did not wait for
+        missing =
+            Array.keepIf (\m -> m.role == Engineer && m.vote == NotVoted) room.members
+                |> Array.map .name
     in
     Html.div [ A.class "tally" ]
         [ Html.p [ A.class "verdict" ]
             [ Html.text
                 (I18n.tr i18n
-                    (if counted.consensus then
+                    (if not counted.consensus then
+                        "tally.spread"
+
+                     else if Array.isEmpty missing then
                         "tally.agree"
 
                      else
-                        "tally.spread"
+                        "tally.agreeVoters"
                     )
                     [ { placeholder = "spread", replacement = spread } ]
                 )
             ]
+        , if Array.isEmpty missing then
+            Html.text ""
+
+          else
+            Html.p [ A.class "hint" ]
+                [ Html.text (I18n.plural i18n "tally.notVoted" (Array.length missing) [ { placeholder = "names", replacement = I18n.names i18n missing } ]) ]
         , Html.div [ A.class "bars" ]
             (Array.map
                 (\c ->
@@ -1103,11 +1197,11 @@ hand i18n room me =
                 _ ->
                     ""
 
-        revealed =
-            room.phase == Revealed
+        open =
+            voting room
     in
     Html.div []
-        [ if revealed || mine /= "" then
+        [ if not open || mine /= "" then
             Html.text ""
 
           else
@@ -1117,7 +1211,7 @@ hand i18n room me =
                 (\card ->
                     Html.button
                         [ A.classList [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
-                        , A.disabled revealed
+                        , A.disabled (not open)
                         , E.onClick
                             (if card == mine then
                                 Do Withdraw
@@ -1168,47 +1262,46 @@ pmControls i18n r =
 
         room =
             r.room
-
-        anyVotes =
-            Array.any (\m -> m.vote /= NotVoted) room.members
     in
     Html.div [ A.class "panel controls" ]
-        (if room.phase == Revealed then
-            [ Html.h2 [] [ Html.text (t "pm.recordTitle") ]
-            , Html.div [ A.class "options" ]
-                (Array.map
-                    (\e ->
-                        Html.button
-                            [ A.classList [ { name = "option", on = True }, { name = "chosen", on = e == r.estimate } ]
-                            , E.onClick (EstimatePicked e)
-                            ]
-                            [ Html.text e ]
+        (when room.phase is
+            Explaining ->
+                [ Html.p [ A.class "hint" ] [ Html.text (t "pm.goHint") ]
+                , Html.div [ A.class "actions" ]
+                    [ Html.button [ A.class "go", E.onClick (Do Start) ] [ Html.text (t "pm.go") ] ]
+                , picker (t "lobby.deck")
+                    (Array.map
+                        (\deck -> { label = I18n.deckName i18n deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
+                        Deck.all
                     )
-                    (Deck.estimates room.deck)
-                )
-            , Html.div [ A.class "actions" ]
-                [ Html.button [ E.onClick (Do (Accept { estimate = r.estimate })) ]
-                    [ Html.text (I18n.tr i18n "pm.record" [ { placeholder = "estimate", replacement = r.estimate } ]) ]
-                , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text (t "pm.voteAgain") ]
                 ]
-            ]
 
-         else
-            [ Html.div [ A.class "actions" ]
-                [ Html.button [ E.onClick (Do Reveal) ] [ Html.text (t "pm.revealNow") ]
-                , Html.button [ A.class "quiet", A.disabled (not anyVotes), E.onClick (Do Revote) ] [ Html.text (t "pm.clearVotes") ]
+            Voting _ ->
+                [ Html.div [ A.class "actions" ]
+                    [ Html.button [ E.onClick (Do Reveal) ] [ Html.text (t "pm.stop") ]
+                    , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text (t "pm.clearVotes") ]
+                    ]
                 ]
-            , picker (t "lobby.deck")
-                (Array.map
-                    (\deck -> { label = I18n.deckName i18n deck, chosen = room.deck == deck, msg = Do (SwitchDeck { deck = deck }) })
-                    Deck.all
-                )
-            , if anyVotes then
-                Html.p [ A.class "hint" ] [ Html.text (t "pm.deckHint") ]
 
-              else
-                Html.text ""
-            ]
+            Revealed _ ->
+                [ Html.h2 [] [ Html.text (t "pm.recordTitle") ]
+                , Html.div [ A.class "options" ]
+                    (Array.map
+                        (\e ->
+                            Html.button
+                                [ A.classList [ { name = "option", on = True }, { name = "chosen", on = e == r.estimate } ]
+                                , E.onClick (EstimatePicked e)
+                                ]
+                                [ Html.text e ]
+                        )
+                        (Deck.estimates room.deck)
+                    )
+                , Html.div [ A.class "actions" ]
+                    [ Html.button [ E.onClick (Do (Accept { estimate = r.estimate })) ]
+                        [ Html.text (I18n.tr i18n "pm.record" [ { placeholder = "estimate", replacement = r.estimate } ]) ]
+                    , Html.button [ A.class "quiet", E.onClick (Do Revote) ] [ Html.text (t "pm.voteAgain") ]
+                    ]
+                ]
         )
 
 

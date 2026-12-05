@@ -24,6 +24,9 @@ server) and for JavaScript (the page).
   a break").
 - **Roles:** the PM who made the room, engineers who vote, and observers who
   watch.
+- **Explain first, then vote.** Each story starts with the PM explaining
+  it, and nobody can vote until the PM presses **Go!**. Then a clock runs on
+  everyone's page, so the room can see how long the vote is taking.
 - **Hidden votes.** Before the reveal, the others' votes never leave the
   server: each page is sent only whether someone has voted, never the card.
   An engineer can change their vote until the reveal.
@@ -34,14 +37,15 @@ server) and for JavaScript (the page).
   has voted. They're waiting for you." The browser tab's title counts too,
   "(2/3 voted) Agile Ballpark", for whoever is looking at another tab.
 - **The reveal** happens when the last connected engineer votes, or when the
-  PM presses "Reveal now", so someone who has walked away doesn't hold up the
-  room.
-- **The PM** labels each story (optional, e.g. `PROJ-142 Login page`),
-  reveals, asks for a re-vote, records the agreed estimate, and switches the
-  deck between stories.
+  PM presses "Stop and count the votes", so someone who has walked away
+  doesn't hold up the room. The clock stops, and shows how long the vote
+  took.
+- **The PM** labels each story (optional, e.g. `PROJ-142 Login page`), says
+  go, stops the vote, asks for a re-vote (which goes back to explaining),
+  records the agreed estimate, and switches the deck before a vote starts.
 - **After the reveal,** everyone sees the spread (lowest to highest, in the
   deck's order, so it works for t-shirt sizes too), how many chose each card,
-  and whether everyone agreed.
+  whether everyone agreed, and who did not vote.
 - **The summary:** the stories estimated so far, copied as a Markdown table
   (to paste into a ticket, wiki or chat) or downloaded as CSV. Who voted what
   is left out unless the PM ticks "Include each person's vote". The Markdown
@@ -81,8 +85,10 @@ bin/      build, run and test scripts
 a network:
 
 - `Ballpark.Deck`: the decks.
-- `Ballpark.Room`: the room and every rule: who may do what, when the votes
-  are revealed, what is recorded. `Room.viewFor` is the only way a room is
+- `Ballpark.Room`: the room and every rule: who may do what, when the vote
+  starts and when it is revealed, what is recorded. Time comes in as an
+  argument, the room's clock in whole seconds, so the rules stay pure and
+  their tests need no clock. `Room.viewFor` is the only way a room is
   sent anywhere, and it shows the card only to its voter until the reveal.
 - `Ballpark.Summary`: the tally, the Markdown and the CSV.
 - `Ballpark.Protocol`: the JSON messages between page and server. Both ends

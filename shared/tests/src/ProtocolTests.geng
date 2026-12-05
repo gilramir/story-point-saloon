@@ -4,7 +4,7 @@ import Ballpark.Deck exposing (Deck(..))
 import Ballpark.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
 import Ballpark.Room as Room exposing (Action(..), Refusal(..), Role(..))
 import Expect
-import Fixture exposing (crew, done)
+import Fixture exposing (crew, done, voting)
 import Task
 import Test.Runner.UnitNode as U
 
@@ -14,6 +14,7 @@ clientMessages =
     [ Create { token = "t", tab = "tab 1", name = "Pat \"the PM\"", deck = TShirt }
     , Join { code = "ABC234", token = "t2", tab = "tab 2", name = "Ann", role = Observer, takeOver = False }
     , Join { code = "ABC234", token = "t2", tab = "tab 3", name = "Ann", role = Engineer, takeOver = True }
+    , Act Start
     , Act (Vote { card = "☕" })
     , Act Withdraw
     , Act Reveal
@@ -39,26 +40,55 @@ suite =
                         [ { by = 2, action = Vote { card = "5" } }
                         , { by = 3, action = Vote { card = "8" } }
                         , { by = 1, action = Accept { estimate = "8" } }
+                        , { by = 1, action = Start }
                         , { by = 2, action = Vote { card = "21" } }
                         ]
-                        crew
+                        voting
                         |> Result.withDefault crew
 
                 views =
-                    Array.map (\you -> State (Room.viewFor you room)) [ 1, 2, 3, 4 ]
+                    Array.map (\you -> State (Room.viewFor { you = you, now = 42 } room)) [ 1, 2, 3, 4 ]
             in
             Task.succeed
                 (Expect.equal (Array.map Ok views)
                     (Array.map (\m -> Protocol.decodeServer (Protocol.encodeServer m)) views)
                 )
+        , U.test "every phase comes back as itself, with the room's clock" <| \_ ->
+            let
+                rooms =
+                    [ crew
+                    , voting
+                    , done [ { by = 1, action = Reveal } ] voting |> Result.withDefault crew
+                    ]
+
+                sent room =
+                    Protocol.decodeServer (Protocol.encodeServer (State (Room.viewFor { you = 1, now = 42 } room)))
+                        |> Result.map
+                            (\message ->
+                                when message is
+                                    State view ->
+                                        { phase = view.phase, now = view.now }
+
+                                    Refused _ ->
+                                        { phase = Room.Explaining, now = -1 }
+                            )
+            in
+            Task.succeed
+                (Expect.equal
+                    [ Ok { phase = Room.Explaining, now = 42 }
+                    , Ok { phase = Room.Voting { since = 0 }, now = 42 }
+                    , Ok { phase = Room.Revealed { took = 10 }, now = 42 }
+                    ]
+                    (Array.map sent rooms)
+                )
         , U.test "a hidden vote is not in the text sent to the others" <| \_ ->
             let
                 room =
-                    done [ { by = 2, action = Vote { card = "21" } } ] crew
+                    done [ { by = 2, action = Vote { card = "21" } } ] voting
                         |> Result.withDefault crew
 
                 sent you =
-                    Protocol.encodeServer (State (Room.viewFor you room))
+                    Protocol.encodeServer (State (Room.viewFor { you = you, now = 42 } room))
             in
             Task.succeed
                 (Expect.equal [ False, True, False, False ]
@@ -75,6 +105,8 @@ suite =
                     [ NotInRoom
                     , PmOnly
                     , EngineersOnly
+                    , NotStarted
+                    , AlreadyStarted
                     , AlreadyRevealed
                     , NoSuchCard { card = "XL" }
                     , RevealFirst
