@@ -1,0 +1,20 @@
+# The way in: HTTPS at the router, which passes plain HTTP and WebSockets to
+# the service; plain HTTP is redirected. With no host, OpenShift makes one
+# from the route's name and the project. The page opens its WebSocket as
+# wss:// on whatever address served it, so nothing else needs to know the
+# host.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: story-point-saloon
+spec:
+  # CHANGE, if you want a host of your own:
+  # host: saloon.apps.example.com
+  to:
+    kind: Service
+    name: story-point-saloon
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

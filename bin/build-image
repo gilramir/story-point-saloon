@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Build the page and the server, then the container image (Containerfile):
+#
+#   bin/build-image                          # story-point-saloon:latest
+#   bin/build-image quay.example.com/team/story-point-saloon:0.1.0
+#
+# CONTAINER_TOOL picks the tool (podman, or docker); podman by default.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+tag="${1:-story-point-saloon:latest}"
+bin/build-web
+bin/build-server
+"${CONTAINER_TOOL:-podman}" build -f Containerfile -t "$tag" .

@@ -1,0 +1,21 @@
+# An example overlay for OpenShift: the base, the image from a registry, and
+# a Route with TLS at the router. Copy it to your own repository, point
+# resources at this repository's base, and change what is marked.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# CHANGE: your project.
+namespace: story-point-saloon
+
+resources:
+  # In your own repository, this repository's base by URL (a release tag as
+  # ref, once there is one):
+  #   - https://github.com/gilramir/story-point-saloon//deploy/kustomize/base?ref=main
+  - ../base
+  - route.yaml
+
+images:
+  # CHANGE: where you pushed the image (bin/build-image, then podman push).
+  - name: story-point-saloon
+    newName: quay.example.com/your-team/story-point-saloon
+    newTag: "0.1.0"

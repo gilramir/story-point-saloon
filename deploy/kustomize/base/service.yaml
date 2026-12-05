@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: story-point-saloon
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

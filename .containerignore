@@ -1,0 +1,8 @@
+# The image is made from the build's output only (Containerfile), so the
+# build context is that and nothing else.
+*
+!LICENSE
+!server/out/saloon.otp/ebin
+!server/_build/default/lib/*/ebin
+!server/_build/default/lib/*/LICENSE
+!web/out

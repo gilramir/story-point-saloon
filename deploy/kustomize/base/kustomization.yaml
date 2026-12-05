@@ -1,0 +1,15 @@
+# Story Point Saloon on Kubernetes: what every site has in common. A site's
+# own overlay points at this, names its image, and adds the way in (an
+# OpenShift Route, as ../openshift does, or an Ingress). See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: story-point-saloon
+      app.kubernetes.io/component: server
+    includeSelectors: true
+
+resources:
+  - deployment.yaml
+  - service.yaml

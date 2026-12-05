@@ -108,6 +108,7 @@ server/   the BEAM application: an OTP supervision tree, a process per room,
 web/      the page: a Geng browser program
 test/     the end-to-end test
 bin/      build, run and test scripts
+deploy/   kustomize manifests for Kubernetes and OpenShift
 ```
 
 ### The processes
@@ -272,6 +273,19 @@ bin/run             # http://localhost:8080/
 ```
 
 `SALOON_PORT` changes the port.
+
+## Running in a container
+
+```sh
+bin/build-image                    # the page, the server, then the image
+podman run --rm -p 8080:8080 story-point-saloon
+```
+
+The `Containerfile` puts what the build makes on an Erlang/OTP 27 image. It
+runs as any user, on a read-only root filesystem, so it suits OpenShift's
+restricted policy. `deploy/kustomize/` has a base for Kubernetes and an
+example overlay for OpenShift; [its README](deploy/kustomize/README.md) says
+how a site uses them.
 
 ## Testing
 
