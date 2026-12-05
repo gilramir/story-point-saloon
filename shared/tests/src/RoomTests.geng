@@ -188,5 +188,25 @@ suite =
                     , done [ vote 2 "5", by 1 (SwitchDeck { deck = TShirt }) ] crew |> Result.map .deck
                     ]
                 )
+        , U.test "progress counts the connected engineers and those of them who voted" <|
+            \_ ->
+                Task.succeed
+                    (Expect.equal
+                        (Ok [ { engineers = 2, voted = 1, remaining = 1 }, { engineers = 1, voted = 1, remaining = 0 } ])
+                        (done [ vote 2 "5" ] crew
+                            |> Result.map
+                                (\room ->
+                                    Array.map
+                                        (\r ->
+                                            let
+                                                p =
+                                                    Room.progress (Room.viewFor 4 r)
+                                            in
+                                            { engineers = p.engineers, voted = p.voted, remaining = Room.remaining p }
+                                        )
+                                        [ room, Room.leave 3 room ]
+                                )
+                        )
+                    )
         , U.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err "you are not in this room") (phaseOf (done [ vote 9 "5" ] crew)))
         ]

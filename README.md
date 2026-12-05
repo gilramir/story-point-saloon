@@ -6,7 +6,7 @@ anyone else's card until the last engineer has voted. Then the PM records the
 estimate the team agreed on and moves to the next story. At the end, the PM
 copies the session's summary as Markdown or downloads it as CSV.
 
-![An engineer's view while voting: their own card, and an empty slot for the engineer who hasn't voted](docs/voting.png)
+![The last engineer's view: two card backs dealt, the bar two-thirds full, and "They're waiting for you"](docs/voting.png)
 
 It is also an example of [Geng](https://geng-lang.org): one
 program whose rules are written once and compiled twice, for the BEAM (the
@@ -27,6 +27,12 @@ server) and for JavaScript (the page).
 - **Hidden votes.** Before the reveal, the others' votes never leave the
   server: each page is sent only whether someone has voted, never the card.
   An engineer can change their vote until the reveal.
+- **Everyone sees the voting happen.** When someone votes, a card back is
+  dealt in front of their name. A bar fills as votes come in, with who is
+  still to vote ("2 of 3 voted. Waiting for Cy."). An engineer who hasn't
+  voted is prompted, more urgently once everyone else has: "Everyone else
+  has voted. They're waiting for you." The browser tab's title counts too,
+  "(2/3 voted) Agile Ballpark", for whoever is looking at another tab.
 - **The reveal** happens when the last connected engineer votes, or when the
   PM presses "Reveal now", so someone who has walked away doesn't hold up the
   room.
@@ -81,6 +87,29 @@ a network:
   finds rooms.
 - `src/Ext/ballpark_web.erl` holds the only Erlang, about 75 lines: cowboy's
   routes, the WebSocket handler, and the random room codes.
+
+**Refinement types.** Three facts are written into types, and the compiler
+proves each one when the program is built. They cost nothing at run time.
+
+- *Every deck has at least one estimate.* `Deck.estimates` answers
+  `(r : Array String where Array.length r > 0)`, proved of each deck. So
+  `Deck.lowest` reads the first card with `Array.getProven 0` and needs no
+  `Maybe` and no made-up default.
+- *A name is 1 to 40 characters.* `Room.Name` is
+  `(name : String where 1 <= String.count name && String.count name <= 40)`,
+  and a member's `name` is a `Name`. `Protocol.cleanName` is where a typed
+  string becomes one, and its two length tests are what the compiler reads to
+  prove it. A name that reaches the room's process in a message is a plain
+  `String` again, so `Ballpark.Server.Room` must check it before
+  `Room.join` will take it. Leave the check out and the server does not
+  compile.
+- *No more engineers have voted than are present.* `Room.Progress` is a
+  record whose invariant, `voted <= engineers`, every value keeps. The
+  compiler proves it where `Room.progress` builds one: the voters are a
+  `keepIf` of the engineers, and core's `keepIf` promises a result no longer
+  than its input. `Room.remaining` then answers a `Nat` (an `Int` never
+  below 0) with no test, and the page's "waiting for you" prompt has no
+  negative case to handle.
 
 **`web/`** is a `Browser.element` program in Geng. `src/Ext/Page.js` holds
 the few browser features the `browser` package doesn't have yet: the page's

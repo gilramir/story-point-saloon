@@ -78,8 +78,16 @@ received room member text =
 enter : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task Refusal { room : Pid, member : Int }
 enter room who =
     RoomServer.join room who
-        |> Task.map (\member -> { room = room, member = member })
         |> Task.mapError (\_ -> { code = 1011, why = "the room did not answer" })
+        |> Task.andThen
+            (\answer ->
+                when answer is
+                    Ok member ->
+                        Task.succeed { room = room, member = member }
+
+                    Err why ->
+                        Task.fail { code = 4400, why = why }
+            )
 
 
 {-| Start a room under a new code. A code already taken is drawn again, a

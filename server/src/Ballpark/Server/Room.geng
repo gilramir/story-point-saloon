@@ -81,8 +81,9 @@ spec made =
 
 
 {-| Join the room from the WebSocket handled by `pid`. The answer is the
-member's id, which the handler passes with each message after. -}
-join : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task CallError Int
+member's id, which the handler passes with each message after, or why the
+room refused. -}
+join : Pid -> { pid : Pid, token : String, name : String, role : Room.Role } -> Task CallError (Result String Int)
 join room who =
     Client.call room (Join { pid = who.pid, token = who.token, name = who.name, role = Room.roleName who.role })
 
@@ -93,35 +94,48 @@ submit room id text =
     Client.cast room (Submitted { id = id, text = text })
 
 
-handleCall : Request -> Server.Call State Int
+{-| A name arrives here in a message, as a plain `String`, so it is checked
+again: `Room.join` takes only a `Room.Name`, and the compiler will not let
+this call pass without the check. -}
+handleCall : Request -> Server.Call State (Result String Int)
 handleCall request =
     Server.call
         (\state ->
             when request is
                 Join who ->
-                    let
-                        joined =
-                            Room.join
-                                { token = who.token
-                                , name = who.name
-                                , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
-                                }
-                                state.room
+                    when Protocol.cleanName who.name is
+                        Err why ->
+                            Task.succeed { reply = Err why, state = state }
 
-                        connection =
-                            state.connections + 1
-
-                        next =
-                            { state
-                                | room = joined.room
-                                , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
-                                , connections = connection
-                            }
-                    in
-                    Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection })
-                        |> Task.andThen (\_ -> broadcast next)
-                        |> Task.map (\_ -> { reply = joined.id, state = next })
+                        Ok name ->
+                            joinAs who name state
         )
+
+
+joinAs : { pid : Pid, token : String, name : String, role : String } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
+joinAs who name state =
+    let
+        joined =
+            Room.join
+                { token = who.token
+                , name = name
+                , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
+                }
+                state.room
+
+        connection =
+            state.connections + 1
+
+        next =
+            { state
+                | room = joined.room
+                , sockets = Dict.set joined.id { pid = who.pid, connection = connection } state.sockets
+                , connections = connection
+            }
+    in
+    Process.monitorMessage who.pid (\_ -> Gone { id = joined.id, connection = connection })
+        |> Task.andThen (\_ -> broadcast next)
+        |> Task.map (\_ -> { reply = Ok joined.id, state = next })
 
 
 handleCast : Submitted -> Server.Cast State

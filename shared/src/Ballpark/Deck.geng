@@ -6,6 +6,7 @@ module Ballpark.Deck exposing
     , estimates
     , fromName
     , isCard
+    , lowest
     , name
     , points
     , rank
@@ -22,7 +23,7 @@ a highest just as numbers do. No deck has an average: the cards are buckets,
 not measurements.
 
 @docs Deck, all, name, fromName, title
-@docs cards, estimates, unsure, coffee, isCard, rank, points
+@docs cards, estimates, lowest, unsure, coffee, isCard, rank, points
 
 -}
 
@@ -75,8 +76,10 @@ title deck =
             "Powers of two"
 
 
-{-| The cards that are estimates, lowest first. -}
-estimates : Deck -> Array String
+{-| The cards that are estimates, lowest first. Every deck has at least one,
+and the type says so: the checker proves it of each deck below, and
+[`lowest`](#lowest) reads the first without a `Maybe`. -}
+estimates : Deck -> (r : Array String where Array.length r > 0)
 estimates deck =
     when deck is
         Fibonacci ->
@@ -87,6 +90,13 @@ estimates deck =
 
         PowersOfTwo ->
             [ "1", "2", "4", "8", "16", "32" ]
+
+
+{-| The deck's lowest estimate. `estimates` promises at least one, so the
+read needs no `Maybe` and no default. -}
+lowest : Deck -> String
+lowest deck =
+    Array.getProven 0 (estimates deck)
 
 
 {-| The card for "I can't say". -}

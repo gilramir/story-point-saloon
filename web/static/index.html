@@ -74,6 +74,17 @@
   button.card.pick { padding: 0; transition: transform 0.08s; }
   button.card.pick:not(:disabled):hover { transform: translateY(-4px); }
   button.card.pick.chosen { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-8px); }
+  .progress { margin-top: 14px; }
+  .progress-track { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; max-width: 420px; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.4s ease; }
+  .progress .status { margin: 8px 0 0; }
+  .turn { text-align: center; margin: 18px 0 0; color: var(--muted); }
+  .turn.soon { color: var(--ink); font-weight: 600; }
+  .turn.urgent { color: var(--warn); font-weight: 600; animation: nudge 1.6s ease-in-out infinite; }
+  @keyframes nudge { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+  /* A card back is dealt onto the table when someone votes. */
+  .card.back { animation: deal 0.35s ease-out; }
+  @keyframes deal { from { transform: translateY(-14px) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
   .tally { margin-top: 16px; }
   .verdict { font-size: 18px; font-weight: 600; }
   .bars { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }

@@ -30,7 +30,7 @@ crew =
         |> join "t-oz" "Oz" Observer
 
 
-join : String -> String -> Role -> Room -> Room
+join : String -> Room.Name -> Role -> Room -> Room
 join token name role room =
     (Room.join { token = token, name = name, role = role } room).room
 

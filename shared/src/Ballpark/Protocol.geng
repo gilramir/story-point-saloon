@@ -26,7 +26,7 @@ sees it ([`State`](#ServerMessage)), and an action it refuses with why
 -}
 
 import Ballpark.Deck as Deck exposing (Deck)
-import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Phase(..), Role, Shown(..), View)
+import Ballpark.Room as Room exposing (Action(..), Estimated, MemberView, Name, Phase(..), Role, Shown(..), View)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode exposing (Value)
 
@@ -44,14 +44,17 @@ type ServerMessage
     | Refused { why : String }
 
 
-{-| A person's name as the room shows it: trimmed, 1 to 40 characters. -}
-cleanName : String -> Result String String
+{-| A person's name as the room shows it: trimmed, and checked to be 1 to 40
+characters. This is the one place a `String` becomes a
+[`Room.Name`](Ballpark-Room#Name): the two tests are what the compiler reads
+to prove the `Ok` is one. -}
+cleanName : String -> Result String Name
 cleanName raw =
     let
         name =
             String.trim raw
     in
-    if name == "" then
+    if String.count name < 1 then
         Err "enter your name"
 
     else if String.count name > 40 then

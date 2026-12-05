@@ -314,7 +314,11 @@ received text model =
             when model.screen is
                 Connected { socket } ->
                     { model = { model | code = room.code, screen = InRoom (fresh socket) }
-                    , command = Command.perform (showRoom room.code |> Task.map (\_ -> Ignored))
+                    , command =
+                        Command.batch
+                            [ Command.perform (showRoom room.code |> Task.map (\_ -> Ignored))
+                            , retitle room
+                            ]
                     }
 
                 InRoom r ->
@@ -333,7 +337,9 @@ received text model =
                             else
                                 suggested room
                     in
-                    just { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
+                    { model = { model | screen = InRoom { r | room = room, hello = hello, label = label, estimate = estimate } }
+                    , command = retitle room
+                    }
 
                 _ ->
                     just model
@@ -345,11 +351,32 @@ received text model =
             just { model | note = Just ("The server sent something this page does not understand: " ++ why) }
 
 
+{-| The tab's title says how the voting is going, so that someone looking at
+another tab sees it move: "(2/5 voted) Agile Ballpark". -}
+retitle : View -> Command Msg
+retitle room =
+    let
+        p =
+            Room.progress room
+
+        title =
+            if room.phase == Revealed then
+                "Revealed · Agile Ballpark"
+
+            else if p.engineers > 0 then
+                "(" ++ String.fromInt p.voted ++ "/" ++ String.fromInt p.engineers ++ " voted) Agile Ballpark"
+
+            else
+                "Agile Ballpark"
+    in
+    Command.perform (setTitle title |> Task.map (\_ -> Ignored))
+
+
 {-| The estimate to offer the PM: what most voted for, or the deck's lowest. -}
 suggested : View -> String
 suggested room =
     (Summary.tally room.deck (revealedCards room)).suggestion
-        |> Maybe.withDefault (Deck.estimates room.deck |> Array.first |> Maybe.withDefault "")
+        |> Maybe.withDefault (Deck.lowest room.deck)
 
 
 revealedCards : View -> Array String
@@ -549,7 +576,7 @@ roomView model r =
             tallyView room
 
           else
-            Html.p [ A.class "status" ] [ Html.text (waitingText room) ]
+            votingProgress room
         , if myRole == Engineer then
             hand room me
 
@@ -599,20 +626,64 @@ storyView role r =
         )
 
 
-waitingText : View -> String
-waitingText room =
+{-| The round's voting so far, for everyone to see: how many engineers have
+voted, a bar that fills as they do, and who is still to vote. -}
+votingProgress : View -> Html Msg
+votingProgress room =
     let
-        engineers =
-            Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
+        p =
+            Room.progress room
 
-        voted =
-            Array.keepIf (\m -> m.vote /= NotVoted) engineers
+        waiting =
+            Array.keepIf (\m -> m.role == Engineer && m.connected && m.vote == NotVoted) room.members
+                |> Array.map .name
     in
-    if Array.isEmpty engineers then
-        "Waiting for engineers to join. Share the invite link."
+    if p.engineers == 0 then
+        Html.p [ A.class "status" ] [ Html.text "Waiting for engineers to join. Share the invite link." ]
 
     else
-        String.fromInt (Array.length voted) ++ " of " ++ String.fromInt (Array.length engineers) ++ " engineers have voted."
+        Html.div [ A.class "progress" ]
+            [ Html.div [ A.class "progress-track" ]
+                [ Html.div
+                    [ A.class "progress-fill"
+                    , A.style "width" ("calc(100% * " ++ String.fromInt p.voted ++ " / " ++ String.fromInt p.engineers ++ ")")
+                    ]
+                    []
+                ]
+            , Html.p [ A.class "status" ]
+                [ Html.strong [] [ Html.text (String.fromInt p.voted ++ " of " ++ String.fromInt p.engineers ++ " voted") ]
+                , Html.text
+                    (if Array.isEmpty waiting then
+                        ""
+
+                     else
+                        ". Waiting for " ++ names waiting ++ "."
+                    )
+                ]
+            ]
+
+
+{-| "Ann", "Ann and Bo", "Ann, Bo and Cy", or "Ann, Bo and 3 others". -}
+names : Array String -> String
+names all =
+    let
+        count =
+            Array.length all
+    in
+    if count <= 3 then
+        when Array.popLast all is
+            Just popped ->
+                if Array.isEmpty popped.initial then
+                    popped.last
+
+                else
+                    String.join ", " popped.initial ++ " and " ++ popped.last
+
+            Nothing ->
+                ""
+
+    else
+        String.join ", " (Array.takeFirst 2 all) ++ " and " ++ String.fromInt (count - 2) ++ " others"
 
 
 seat : View -> MemberView -> Html Msg
@@ -706,24 +777,51 @@ hand room me =
         revealed =
             room.phase == Revealed
     in
-    Html.div [ A.class "hand" ]
-        (Array.map
-            (\card ->
-                Html.button
-                    [ A.classList [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
-                    , A.disabled revealed
-                    , E.onClick
-                        (if card == mine then
-                            Do Withdraw
+    Html.div []
+        [ if revealed || mine /= "" then
+            Html.text ""
 
-                         else
-                            Do (Vote { card = card })
-                        )
-                    ]
-                    [ Html.text card ]
+          else
+            turnPrompt (Room.progress room)
+        , Html.div [ A.class "hand" ]
+            (Array.map
+                (\card ->
+                    Html.button
+                        [ A.classList [ { name = "card face pick", on = True }, { name = "chosen", on = card == mine } ]
+                        , A.disabled revealed
+                        , E.onClick
+                            (if card == mine then
+                                Do Withdraw
+
+                             else
+                                Do (Vote { card = card })
+                            )
+                        ]
+                        [ Html.text card ]
+                )
+                (Deck.cards room.deck)
             )
-            (Deck.cards room.deck)
-        )
+        ]
+
+
+{-| What an engineer who has not voted yet is told, more urgently the fewer
+are left. `Room.remaining` is never negative, which a `Progress` guarantees,
+so there is no case for it here. -}
+turnPrompt : Room.Progress -> Html Msg
+turnPrompt p =
+    let
+        left =
+            Room.remaining p
+    in
+    if p.voted == 0 then
+        Html.p [ A.class "turn" ] [ Html.text "Pick a card. Nobody sees it until everyone has voted." ]
+
+    else if left == 1 then
+        Html.p [ A.class "turn urgent" ] [ Html.text "Everyone else has voted. They're waiting for you." ]
+
+    else
+        Html.p [ A.class "turn soon" ]
+            [ Html.text (String.fromInt p.voted ++ " of " ++ String.fromInt p.engineers ++ " have voted. Your turn.") ]
 
 
 pmControls : InRoomState -> Html Msg
@@ -854,6 +952,10 @@ savedName : Task x String
 
 @extern(js, "Page", "saveName")
 saveName : String -> Task x {}
+
+
+@extern(js, "Page", "setTitle")
+setTitle : String -> Task x {}
 
 
 @extern(js, "Page", "copy")

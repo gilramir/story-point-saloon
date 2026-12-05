@@ -55,6 +55,12 @@ function saveName(name, succeed, fail) {
   succeed({});
 }
 
+// The tab's title.
+function setTitle(title, succeed, fail) {
+  document.title = title;
+  succeed({});
+}
+
 // Copy text to the clipboard: true when it was copied. The clipboard needs
 // a secure page (https or localhost); elsewhere this falls back to the old
 // way, a selected text area.
