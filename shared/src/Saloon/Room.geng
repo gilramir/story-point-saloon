@@ -1,5 +1,6 @@
 module Saloon.Room exposing
     ( Action(..)
+    , Capacity
     , Estimated
     , JoinRefusal(..)
     , Member
@@ -72,7 +73,7 @@ reload, and takes over without asking. **Names are unique** in a room, letter
 case aside, and stay taken while their member is away, since the summary
 tells the votes apart by name.
 
-@docs Room, new, Role, roleName, roleFromName, Name, Member, Phase, Estimated
+@docs Room, Capacity, new, Role, roleName, roleFromName, Name, Member, Phase, Estimated
 @docs join, JoinRefusal, colors, leave, Action, act, Refusal, connectedCount
 @docs countdown, limits, expire, reactions
 @docs View, MemberView, Shown, viewFor, Progress, progress, remaining
@@ -204,12 +205,22 @@ type alias Room =
     , members : Array Member
     , nextId : Int
     , history : Array Estimated
+    , capacity : Capacity
     }
 
 
-{-| A new room, with nobody in it yet: its code, its deck, and the token of
-the PM who made it. -}
-new : { code : String, deck : Deck, pm : String } -> Room
+{-| How much a room holds: how many people may join it, and how many stories
+it may record. Whoever runs the room sets these, so that a room cannot grow
+without end. -}
+type alias Capacity =
+    { members : Int
+    , stories : Int
+    }
+
+
+{-| A new room, with nobody in it yet: its code, its deck, the token of the
+PM who made it, and how much it holds. -}
+new : { code : String, deck : Deck, pm : String, capacity : Capacity } -> Room
 new made =
     { code = made.code
     , pm = made.pm
@@ -222,6 +233,7 @@ new made =
     , members = []
     , nextId = 1
     , history = []
+    , capacity = made.capacity
     }
 
 
@@ -230,8 +242,10 @@ member again, connected, under the name given now; their role does not change.
 Someone new takes the role they asked for, but only the PM's token is the
 PM, and anyone else asking to be is an engineer. The answer is their id.
 
-The room refuses a name another member has, and a member still connected
-from another tab, unless `takeOver` is set. -}
+The room refuses a name another member has, a member still connected from
+another tab, unless `takeOver` is set, and someone new when it already holds
+as many members as its capacity. A member coming back is never refused for
+that. -}
 join : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
 join who room =
     let
@@ -263,38 +277,48 @@ join who room =
                         }
 
             Nothing ->
-                let
-                    role =
-                        if who.token == room.pm then
-                            Pm
+                if Array.length room.members >= room.capacity.members then
+                    Err RoomFull
 
-                        else
-                            when who.role is
-                                Pm ->
-                                    Engineer
+                else
+                    joinNew who room
 
-                                other ->
-                                    other
 
-                    member : Member
-                    member =
-                        { id = room.nextId
-                        , token = who.token
-                        , tab = who.tab
-                        , name = who.name
-                        , role = role
-                        , color = hat room.nextId who.color
-                        , connected = True
-                        }
-                in
-                Ok
-                    { room =
-                        { room
-                            | members = Array.pushLast member room.members
-                            , nextId = room.nextId + 1
-                        }
-                    , id = member.id
-                    }
+{-| Someone the room has not seen joins. -}
+joinNew : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
+joinNew who room =
+    let
+        role =
+            if who.token == room.pm then
+                Pm
+
+            else
+                when who.role is
+                    Pm ->
+                        Engineer
+
+                    other ->
+                        other
+
+        member : Member
+        member =
+            { id = room.nextId
+            , token = who.token
+            , tab = who.tab
+            , name = who.name
+            , role = role
+            , color = hat room.nextId who.color
+            , connected = True
+            }
+    in
+    Ok
+        { room =
+            { room
+                | members = Array.pushLast member room.members
+                , nextId = room.nextId + 1
+            }
+        , id = member.id
+        }
 
 
 {-| The colour asked for, if it is one of [`colors`](#colors), or else one
@@ -308,11 +332,13 @@ hat id asked =
         Array.get (modBy (Array.length colors) id) colors |> Maybe.withDefault "gold"
 
 
-{-| Why the room would not let someone in: another member has the name, or
-this person is connected from another tab and did not ask to take over. -}
+{-| Why the room would not let someone in: another member has the name,
+this person is connected from another tab and did not ask to take over, or
+the room is full. -}
 type JoinRefusal
     = NameTaken
     | OpenElsewhere
+    | RoomFull
 
 
 {-| A member's connection closed, at `now` on the room's clock. Their vote
@@ -368,6 +394,7 @@ type Refusal
     | AlreadyStarted
     | AlreadyRevealed
     | TimeUp
+    | HistoryFull { stories : Int }
     | NoSuchLimit { seconds : Int }
     | NoSuchCard { card : String }
     | RevealFirst
@@ -466,6 +493,9 @@ act { by, now } action room =
                                 Revealed _ ->
                                     if not (Array.member estimate (Deck.estimates room.deck)) then
                                         Err (NoSuchEstimate { estimate = estimate })
+
+                                    else if Array.length room.history >= room.capacity.stories then
+                                        Err (HistoryFull { stories = room.capacity.stories })
 
                                     else
                                         Ok (nextRound (record estimate room))

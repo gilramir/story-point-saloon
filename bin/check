@@ -3,6 +3,8 @@
 # (test/locales.mjs), both builds, and the
 # end-to-end test against a server started here on a spare port
 # (SALOON_CHECK_PORT, 18080). `bin/check --end-to-end` skips the unit tests.
+# The server runs with small limits, which the end-to-end test reads too, so
+# that it can reach them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -11,6 +13,7 @@ node test/locales.mjs
 bin/build-web
 bin/build-server
 port="${SALOON_CHECK_PORT:-18080}"
+export SALOON_MAX_ROOMS=3 SALOON_MAX_PEOPLE=6
 SALOON_PORT="$port" SALOON_NODE="saloon-check-$$" bin/run >"$root/.geng/check-server.log" 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true; wait $server 2>/dev/null || true' EXIT

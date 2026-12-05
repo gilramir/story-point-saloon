@@ -55,3 +55,7 @@ pass WebSockets through without being told to.
   seconds, so a router or proxy that closes idle connections sees traffic.
 - **Memory.** A room is small; 128 MiB is plenty for a team's rooms, and the
   limit is 512 MiB.
+- **Limits.** The server limits rooms, people per room, stories per room,
+  connections and message size, each by an environment variable
+  ([the list](../vps/README.md#the-limits)); set them in the container's
+  `env` from an overlay to change them.

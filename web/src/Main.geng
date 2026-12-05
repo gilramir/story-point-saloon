@@ -809,6 +809,12 @@ closeReason model close =
         "open-elsewhere" ->
             say "error.openElsewhere"
 
+        "room-full" ->
+            say "error.roomFull"
+
+        "saloon-full" ->
+            say "error.saloonFull"
+
         "joined-elsewhere" ->
             say "error.joinedElsewhere"
 

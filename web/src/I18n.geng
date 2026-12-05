@@ -224,6 +224,9 @@ refusal why =
         TimeUp ->
             say "refusal.timeUp"
 
+        HistoryFull { stories } ->
+            sayWith "refusal.historyFull" [ { placeholder = "stories", replacement = String.fromInt stories } ]
+
         NoSuchLimit { seconds } ->
             sayWith "refusal.noSuchLimit" [ { placeholder = "seconds", replacement = String.fromInt seconds } ]
 

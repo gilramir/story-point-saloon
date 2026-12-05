@@ -115,6 +115,7 @@ suite =
                     , NotStarted
                     , AlreadyStarted
                     , TimeUp
+                    , HistoryFull { stories = 500 }
                     , NoSuchLimit { seconds = 7 }
                     , AlreadyRevealed
                     , NoSuchCard { card = "XL" }

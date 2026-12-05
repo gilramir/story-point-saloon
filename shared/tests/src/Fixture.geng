@@ -23,7 +23,7 @@ plainSuite name tests =
 observer is 4. -}
 crew : Room
 crew =
-    Room.new { code = "ABC234", deck = Fibonacci, pm = "t-pat" }
+    Room.new { code = "ABC234", deck = Fibonacci, pm = "t-pat", capacity = { members = 50, stories = 500 } }
         |> join "t-pat" "Pat" Pm
         |> join "t-ann" "Ann" Engineer
         |> join "t-bo" "Bo" Engineer

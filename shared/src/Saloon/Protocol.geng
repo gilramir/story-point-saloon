@@ -80,6 +80,9 @@ joinRefusalCode refusal =
         Room.OpenElsewhere ->
             "open-elsewhere"
 
+        Room.RoomFull ->
+            "room-full"
+
 
 {-| A person's name as the room shows it: trimmed, and checked to be 1 to 40
 characters. This is the one place a `String` becomes a
@@ -540,6 +543,9 @@ encodeRefusal refusal =
         TimeUp ->
             code "time-up"
 
+        HistoryFull { stories } ->
+            code "history-full" ++ [ { key = "stories", value = Encode.int stories } ]
+
         NoSuchLimit { seconds } ->
             code "no-such-limit" ++ [ { key = "seconds", value = Encode.int seconds } ]
 
@@ -585,6 +591,9 @@ refusalDecoder code =
 
         "time-up" ->
             Decode.succeed TimeUp
+
+        "history-full" ->
+            Decode.map (\stories -> HistoryFull { stories = stories }) (Decode.field "stories" Decode.int)
 
         "no-such-limit" ->
             Decode.map (\seconds -> NoSuchLimit { seconds = seconds }) (Decode.field "seconds" Decode.int)

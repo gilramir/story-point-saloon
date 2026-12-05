@@ -274,6 +274,44 @@ await check("a name that is empty is refused", async () => {
   assert.deepEqual(c, { code: 4400, reason: "no-name" });
 });
 
+await check("a message larger than the limit closes the connection", async () => {
+  const big = await page({ type: "join", code, token: "e2e-big", name: "Big", role: "engineer", padding: "x".repeat(9000) });
+  assert.equal((await closed(big)).code, 1009);
+});
+
+// The limits the server was started with (bin/check sets small ones); a
+// limit not given is the server's default, too large to reach here.
+const most = (name) => (process.env[name] ? Number(process.env[name]) : null);
+
+await check("a full room refuses someone new, and lets a member back in", async () => {
+  const people = most("SALOON_MAX_PEOPLE");
+  if (people === null) return console.log("      (skipped: SALOON_MAX_PEOPLE is not set)");
+  let last = null;
+  for (let i = 0; ; i++) {
+    const p = await page({ type: "join", code, token: `e2e-fill-${i}`, name: `Fill ${i}`, role: "engineer" });
+    const first = await Promise.race([next(p, state(() => true), "a seat").catch(() => null), closed(p)]);
+    if (first && first.type === "state") { last = first.room; p.socket.close(); continue; }
+    assert.deepEqual(p.closed, { code: 4403, reason: "room-full" });
+    break;
+  }
+  assert.equal(last.members.length, people);
+  const back = await page({ type: "join", code, token: "e2e-ann", tab: "back again", name: "Ann", role: "engineer" });
+  await next(back, state((r) => named(r, "Ann").connected), "Ann back in a full room");
+  back.socket.close();
+});
+
+await check("the saloon refuses a new room when as many are open as it holds", async () => {
+  const rooms = most("SALOON_MAX_ROOMS");
+  if (rooms === null) return console.log("      (skipped: SALOON_MAX_ROOMS is not set)");
+  // this test's own room is open, so rooms - 1 more can be
+  for (let i = 1; i < rooms; i++) {
+    const p = await page({ type: "create", token: `e2e-room-${i}`, name: "Pat", deck: "fibonacci" });
+    await next(p, state(() => true), `room ${i + 1}`);
+  }
+  const refused = await page({ type: "create", token: "e2e-one-too-many", name: "Pat", deck: "fibonacci" });
+  assert.deepEqual(await closed(refused), { code: 4503, reason: "saloon-full" });
+});
+
 for (const p of [pm, bo, oz]) p.socket.close();
 console.log(`\n${passed} passed, ${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

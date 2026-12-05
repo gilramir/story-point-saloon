@@ -5,6 +5,13 @@ module Saloon.Server.Socket exposing
 
 {-| What the WebSocket handler (`src/Ext/saloon_web.erl`) calls, each run
 as a task in the handler's own process.
+
+**The saloon has limits**, so that nobody can fill the server's memory, each
+set by an environment variable: how many rooms may be open at once
+(`SALOON_MAX_ROOMS`, 200), how many people a room holds
+(`SALOON_MAX_PEOPLE`, 50) and how many stories it may record
+(`SALOON_MAX_STORIES`, 500). `saloon_web.erl` holds the others: the largest
+message a page may send, and how many connections the server takes at once.
 -}
 
 import Beam.Process exposing (Pid)
@@ -25,8 +32,8 @@ type alias Refusal =
 room by its code. The answer is the room's process and the member's id, or
 the close code and reason to close the connection with. A 4xxx close is the
 page's to explain, and its reason is a code the page translates: `no-room`,
-`no-name`, `name-too-long`, `name-taken`, `open-elsewhere`, `join-first`,
-`not-understood`. -}
+`no-name`, `name-too-long`, `name-taken`, `open-elsewhere`, `room-full`,
+`saloon-full`, `join-first`, `not-understood`. -}
 hello : Pid -> String -> Task Never (Result Refusal { room : Pid, member : Int })
 hello socket text =
     when Protocol.decodeClient text is
@@ -36,7 +43,7 @@ hello socket text =
                     Task.succeed (Err { code = 4400, why = Protocol.nameProblemCode problem })
 
                 Ok clean ->
-                    makeRoom 5 { deck = deck, pm = token }
+                    openRoom { deck = deck, pm = token }
                         |> Task.andThen (\room -> enter room { pid = socket, token = token, tab = tab, name = clean, color = color, role = Room.Pm, takeOver = False })
                         |> Task.map Ok
                         |> Task.onError (\refusal -> Task.succeed (Err refusal))
@@ -97,20 +104,47 @@ enter room who =
                     Err "open-elsewhere" ->
                         Task.fail { code = 4409, why = "open-elsewhere" }
 
+                    Err "room-full" ->
+                        Task.fail { code = 4403, why = "room-full" }
+
                     Err why ->
                         Task.fail { code = 4400, why = why }
             )
 
 
+{-| Start a room, if the saloon has fewer open than its limit, with the
+capacity the environment sets. -}
+openRoom : { deck : Deck, pm : String } -> Task Refusal Pid
+openRoom made =
+    setting "SALOON_MAX_ROOMS" 200
+        |> Task.andThen
+            (\most ->
+                Registry.count "rooms-by-code"
+                    |> Task.andThen
+                        (\open ->
+                            if open >= most then
+                                Task.fail { code = 4503, why = "saloon-full" }
+
+                            else
+                                setting "SALOON_MAX_PEOPLE" 50
+                                    |> Task.andThen
+                                        (\members ->
+                                            setting "SALOON_MAX_STORIES" 500
+                                                |> Task.andThen (\stories -> makeRoom 5 { deck = made.deck, pm = made.pm, capacity = { members = members, stories = stories } })
+                                        )
+                        )
+            )
+
+
 {-| Start a room under a new code. A code already taken is drawn again, a
 few times. -}
-makeRoom : Int -> { deck : Deck, pm : String } -> Task Refusal Pid
+makeRoom : Int -> { deck : Deck, pm : String, capacity : Room.Capacity } -> Task Refusal Pid
 makeRoom tries made =
     newCode
         |> Task.andThen
             (\code ->
                 Supervisor.startChild "rooms"
-                    (Supervisor.server code (RoomServer.spec { code = code, deck = made.deck, pm = made.pm })
+                    (Supervisor.server code (RoomServer.spec { code = code, deck = made.deck, pm = made.pm, capacity = made.capacity })
                         |> Supervisor.withRegistry "rooms-by-code"
                         |> Supervisor.withRestart Supervisor.Transient
                     )
@@ -137,3 +171,9 @@ makeRoom tries made =
 L), drawn from the operating system's random source. -}
 @extern(erlang, "saloon_web", "code")
 newCode : Task x String
+
+
+{-| A whole number from the environment variable, or the default when it is
+not set or not a whole number above 0. -}
+@extern(erlang, "saloon_web", "setting")
+setting : String -> Int -> Task x Int

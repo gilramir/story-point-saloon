@@ -72,8 +72,9 @@ type Info
     | Due { round : Int }
 
 
-{-| The room with this code, made by the PM with this token. -}
-spec : { code : String, deck : Deck, pm : String } -> Server.Spec State
+{-| The room with this code, made by the PM with this token, holding as
+many people and stories as `capacity` says. -}
+spec : { code : String, deck : Deck, pm : String, capacity : Room.Capacity } -> Server.Spec State
 spec made =
     Server.spec
         { init =

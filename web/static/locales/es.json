@@ -118,7 +118,9 @@
     "joinedElsewhere": "Abriste esta sala en otra pestaña o ventana, así que esta salió de ella.",
     "nameTaken": "Alguien en esta sala ya se llama {{name}}. Elige otro nombre.",
     "openElsewhere": "Ya estás en esta sala en otra pestaña o ventana de este navegador.",
-    "loading": "Esta página no pudo cargar sus textos."
+    "loading": "Esta página no pudo cargar sus textos.",
+    "roomFull": "Esta sala está llena. Pide a su PM que abra otra.",
+    "saloonFull": "El saloon está lleno: hay demasiadas salas abiertas. Inténtalo más tarde."
   },
   "refusal": {
     "notInRoom": "No estás en esta sala.",
@@ -134,7 +136,8 @@
     "notStarted": "La votación todavía no ha empezado.",
     "alreadyStarted": "La votación ya empezó.",
     "timeUp": "Se acabó el tiempo: la votación está cerrada.",
-    "noSuchLimit": "{{seconds}} segundos no es uno de los límites de tiempo."
+    "noSuchLimit": "{{seconds}} segundos no es uno de los límites de tiempo.",
+    "historyFull": "Esta sala ya registró {{stories}} historias, todas las que admite. Copia el resumen y abre una sala nueva."
   },
   "title": {
     "voting": "({{voted}}/{{engineers}} votaron) Story Point Saloon",

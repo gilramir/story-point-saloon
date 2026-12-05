@@ -108,7 +108,7 @@ server/   the BEAM application: an OTP supervision tree, a process per room,
 web/      the page: a Geng browser program
 test/     the end-to-end test
 bin/      build, run and test scripts
-deploy/   kustomize manifests for Kubernetes and OpenShift
+deploy/   kustomize manifests, and a systemd unit and Caddyfile for a server
 ```
 
 ### The processes
@@ -272,7 +272,8 @@ bin/build-server    # the server: server/out/saloon.otp/ (rebar3 fetches cowboy)
 bin/run             # http://localhost:8080/
 ```
 
-`SALOON_PORT` changes the port.
+`SALOON_PORT` changes the port, and `SALOON_ADDRESS` the address it listens on
+(`127.0.0.1` to take connections from this machine only).
 
 ## Running in a container
 
@@ -286,6 +287,10 @@ runs as any user, on a read-only root filesystem, so it suits OpenShift's
 restricted policy. `deploy/kustomize/` has a base for Kubernetes and an
 example overlay for OpenShift; [its README](deploy/kustomize/README.md) says
 how a site uses them.
+`deploy/vps/` runs it on a small server of your own: a systemd service
+by podman, and Caddy for HTTPS ([its README](deploy/vps/README.md)). It
+also lists the limits the server keeps, on rooms, people, stories,
+connections and message size, each set by an environment variable.
 
 ## Testing
 

@@ -1,0 +1,12 @@
+# Caddy in front of Story Point Saloon: HTTPS with a certificate Caddy gets
+# and renews by itself, passed on to the server on this machine. Caddy passes
+# WebSockets through as they are.
+#
+# CHANGE: the host name, whose DNS points at this machine, and the port, if
+# you changed it in story-point-saloon.container.
+saloon.example.com {
+	reverse_proxy 127.0.0.1:8080
+
+	# Compress the page and its script; the WebSockets are left alone.
+	encode zstd gzip
+}

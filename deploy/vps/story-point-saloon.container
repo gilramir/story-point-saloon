@@ -1,0 +1,43 @@
+# Story Point Saloon as a systemd service, run by podman (Quadlet, podman
+# 4.4 or later). Put this file in /etc/containers/systemd/ (or, to run it as
+# your own user, ~/.config/containers/systemd/), then:
+#
+#   systemctl daemon-reload
+#   systemctl start story-point-saloon      # add --user for your own user
+#
+# systemd makes story-point-saloon.service from it. See README.md.
+
+[Unit]
+Description=Story Point Saloon
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+# CHANGE: the image you built (bin/build-image) and loaded or pulled here.
+Image=localhost/story-point-saloon:latest
+
+# CHANGE: the port on this machine, if 8080 is taken. Only this machine can
+# reach it: Caddy is the way in from outside.
+PublishPort=127.0.0.1:8080:8080
+
+# The limits (Saloon.Server.Socket, saloon_web.erl), at their defaults.
+Environment=SALOON_MAX_ROOMS=200
+Environment=SALOON_MAX_PEOPLE=50
+Environment=SALOON_MAX_STORIES=500
+Environment=SALOON_MAX_CONNECTIONS=2000
+Environment=SALOON_MAX_MESSAGE=8192
+
+# Locked down: a read-only root, only /tmp writable, no capabilities, and
+# at most 300 MB of memory, so that even a bug cannot take the machine down.
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=300m --pids-limit=500
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target default.target

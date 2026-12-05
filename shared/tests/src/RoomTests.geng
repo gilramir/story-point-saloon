@@ -43,10 +43,34 @@ suite =
                 (Expect.equal (Ok [ Pm, Engineer, Engineer, Observer, Engineer ])
                     (newcomer "t-eve" "Eve" Pm crew |> Result.map (\joined -> joined.room.members |> Array.map .role))
                 )
+        , U.test "a full room refuses someone new, but lets a member back in" <| \_ ->
+            let
+                full =
+                    { crew | capacity = { members = 4, stories = 500 } }
+            in
+            Task.succeed
+                (Expect.equal
+                    [ Err RoomFull, Ok 2 ]
+                    [ newcomer "t-eve" "Eve" Engineer full |> Result.map .id
+                    , newcomer "t-ann" "Ann" Engineer (gone 2 full) |> Result.map .id
+                    ]
+                )
+        , U.test "a room that has recorded as many stories as it holds records no more" <| \_ ->
+            let
+                round estimate =
+                    [ by 1 Start, vote 2 "5", vote 3 "8", by 1 (Accept { estimate = estimate }) ]
+            in
+            Task.succeed
+                (Expect.equal
+                    [ Ok 1, Err (HistoryFull { stories = 1 }) ]
+                    [ done (round "5") { crew | capacity = { members = 50, stories = 1 } } |> Result.map (\room -> Array.length room.history)
+                    , done (round "5" ++ round "8") { crew | capacity = { members = 50, stories = 1 } } |> Result.map (\room -> Array.length room.history)
+                    ]
+                )
         , U.test "the PM is the PM whenever they join, first or not" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok [ Engineer, Pm ])
-                    (Room.new { code = "X", deck = Fibonacci, pm = "t-pat" }
+                    (Room.new { code = "X", deck = Fibonacci, pm = "t-pat", capacity = { members = 50, stories = 500 } }
                         |> newcomer "t-ann" "Ann" Engineer
                         |> Result.andThen (\joined -> newcomer "t-pat" "Pat" Observer joined.room)
                         |> Result.map (\joined -> joined.room.members |> Array.map .role)
