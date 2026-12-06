@@ -12,7 +12,7 @@ for need in "$compiler/app" "$compiler/geng" "$geng_node"; do
 done
 export GENG_LANG
 export GENG_BIN="$compiler/geng"
-export GENG_CORE="$GENG_LANG/vendor/gren-lang/core"
+export GENG_STD="$GENG_LANG/std"
 export GENG_DEP_ERRORS=1
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export GENG_HOME="$root/.geng/home"

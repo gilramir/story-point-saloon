@@ -4,11 +4,6 @@
 lock-version = 1
 
 [[package]]
-name = "github.com/geng-language/browser"
-version = "0.1.0"
-path = "/home/gram/prj/geng-lang/packages/browser"
-
-[[package]]
 name = "github.com/gilramir/gren-i18next"
 version = "1.0.0"
 path = "/home/gram/prj/geng-lang/vendor/gilramir/gren-i18next"

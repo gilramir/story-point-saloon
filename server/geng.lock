@@ -4,11 +4,6 @@
 lock-version = 1
 
 [[package]]
-name = "github.com/geng-language/beam"
-version = "0.1.0"
-path = "/home/gram/prj/geng-lang/packages/beam"
-
-[[package]]
 name = "github.com/gilramir/story-point-saloon/shared"
 version = "0.1.0"
 path = "../shared"
