@@ -6,7 +6,7 @@ import Saloon.Deck exposing (Deck(..))
 import Saloon.Room exposing (Estimated)
 import Saloon.Summary as Summary exposing (english)
 import Task
-import Test.Runner.UnitNode as U
+import Test
 
 
 rounds : Array Estimated
@@ -35,10 +35,10 @@ rounds =
     ]
 
 
-suite : U.Suite
+suite : Test.Suite
 suite =
     Fixture.plainSuite "Summary"
-        [ U.test "a tally counts in the deck's order and measures the spread in it" <| \_ ->
+        [ Test.test "a tally counts in the deck's order and measures the spread in it" <| \_ ->
             Task.succeed
                 (Expect.equal
                     { counts = [ { card = "S", count = 1 }, { card = "XL", count = 2 }, { card = "☕", count = 1 } ]
@@ -50,8 +50,8 @@ suite =
                     }
                     (Summary.tally TShirt [ "XL", "☕", "S", "XL" ])
                 )
-        , U.test "a tie suggests the higher estimate" <| \_ -> Task.succeed (Expect.equal (Just "8") (Summary.tally Fibonacci [ "8", "3", "3", "8" ]).suggestion)
-        , U.test "consensus is every estimate the same; ? does not break it" <| \_ ->
+        , Test.test "a tie suggests the higher estimate" <| \_ -> Task.succeed (Expect.equal (Just "8") (Summary.tally Fibonacci [ "8", "3", "3", "8" ]).suggestion)
+        , Test.test "consensus is every estimate the same; ? does not break it" <| \_ ->
             Task.succeed
                 (Expect.equal [ True, False, False ]
                     [ (Summary.tally Fibonacci [ "5", "?", "5" ]).consensus
@@ -59,12 +59,12 @@ suite =
                     , (Summary.tally Fibonacci [ "?", "☕" ]).consensus
                     ]
                 )
-        , U.test "the spread in words" <| \_ ->
+        , Test.test "the spread in words" <| \_ ->
             Task.succeed
                 (Expect.equal [ "3 to 8", "5", "no estimates" ]
                     (Array.map (\cards -> Summary.spread Summary.english (Summary.tally Fibonacci cards)) [ [ "8", "3" ], [ "5" ], [ "?" ] ])
                 )
-        , U.test "Markdown without names: the spread, an escaped bar, the time each vote took, the points of numbered decks and the time in all" <| \_ ->
+        , Test.test "Markdown without names: the spread, an escaped bar, the time each vote took, the points of numbered decks and the time in all" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (String.join "\n"
@@ -83,7 +83,7 @@ suite =
                     )
                     (Summary.markdown Summary.english "ABC234" rounds)
                 )
-        , U.test "a summary is written in the words it is given" <| \_ ->
+        , Test.test "a summary is written in the words it is given" <| \_ ->
             let
                 words =
                     { english
@@ -101,12 +101,12 @@ suite =
                     [ "## Sala ABC234", "", "| # | Historia | Estimate | Votes | Tiempo |", "|---|---|---|---|---|", "| 2 | Historia 2 | 3 | Ann 3, Bo 3 | 0:07 |", "", "", "Votando: 0:07", "" ]
                     (String.split "\n" (Summary.markdown words "ABC234" (Array.slice 1 2 rounds)))
                 )
-        , U.test "an empty session says so" <| \_ ->
+        , Test.test "an empty session says so" <| \_ ->
             Task.succeed
                 (Expect.equal "## Story Point Saloon: room ABC234\n\nNo stories estimated yet.\n"
                     (Summary.markdown Summary.english "ABC234" [])
                 )
-        , U.test "a showdown is two ends three or more places apart in the deck, with everyone at each end" <| \_ ->
+        , Test.test "a showdown is two ends three or more places apart in the deck, with everyone at each end" <| \_ ->
             let
                 votes cards =
                     Array.indexedMap (\i card -> { name = "P" ++ String.fromInt i, card = card }) cards
@@ -124,7 +124,7 @@ suite =
                     , Summary.showdown Fibonacci (votes [ "?", "☕" ])
                     ]
                 )
-        , U.test "the leaderboard: first to vote, in tune with the team, and at the ends of showdowns" <| \_ ->
+        , Test.test "the leaderboard: first to vote, in tune with the team, and at the ends of showdowns" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ { prize = Summary.FastestDraw, names = [ "Bo" ], count = 3 }
@@ -144,8 +144,8 @@ suite =
                         )
                     )
                 )
-        , U.test "a session with no rounds has no awards" <| \_ -> Task.succeed (Expect.equal [] (Summary.leaderboard []))
-        , U.test "CSV quotes what needs it, and has a column per person, in the order they first voted" <| \_ ->
+        , Test.test "a session with no rounds has no awards" <| \_ -> Task.succeed (Expect.equal [] (Summary.leaderboard []))
+        , Test.test "CSV quotes what needs it, and has a column per person, in the order they first voted" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ "round,story,deck,estimate,lowest,highest,votes,seconds,Ann,Bo,Cy,Di"

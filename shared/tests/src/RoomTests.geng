@@ -5,7 +5,7 @@ import Fixture exposing (crew, done, enter, gone, voting)
 import Saloon.Deck exposing (Deck(..))
 import Saloon.Room as Room exposing (Action(..), JoinRefusal(..), Phase(..), Refusal(..), Role(..), Room, Shown(..))
 import Task
-import Test.Runner.UnitNode as U
+import Test
 
 
 vote : Int -> String -> { by : Int, action : Action }
@@ -35,15 +35,15 @@ phaseOf =
     Result.map .phase
 
 
-suite : U.Suite
+suite : Test.Suite
 suite =
     Fixture.plainSuite "Room"
-        [ U.test "only the PM's token is the PM; anyone else asking to be is an engineer" <| \_ ->
+        [ Test.test "only the PM's token is the PM; anyone else asking to be is an engineer" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok [ Pm, Engineer, Engineer, Observer, Engineer ])
                     (newcomer "t-eve" "Eve" Pm crew |> Result.map (\joined -> joined.room.members |> Array.map .role))
                 )
-        , U.test "a full room refuses someone new, but lets a member back in" <| \_ ->
+        , Test.test "a full room refuses someone new, but lets a member back in" <| \_ ->
             let
                 full =
                     { crew | capacity = { members = 4, stories = 500 } }
@@ -55,7 +55,7 @@ suite =
                     , newcomer "t-ann" "Ann" Engineer (gone 2 full) |> Result.map .id
                     ]
                 )
-        , U.test "a room that has recorded as many stories as it holds records no more" <| \_ ->
+        , Test.test "a room that has recorded as many stories as it holds records no more" <| \_ ->
             let
                 round estimate =
                     [ by 1 Start, vote 2 "5", vote 3 "8", by 1 (Accept { estimate = estimate }) ]
@@ -67,7 +67,7 @@ suite =
                     , done (round "5" ++ round "8") { crew | capacity = { members = 50, stories = 1 } } |> Result.map (\room -> Array.length room.history)
                     ]
                 )
-        , U.test "the PM is the PM whenever they join, first or not" <| \_ ->
+        , Test.test "the PM is the PM whenever they join, first or not" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok [ Engineer, Pm ])
                     (Room.new { code = "X", deck = Fibonacci, pm = "t-pat", capacity = { members = 50, stories = 500 } }
@@ -76,7 +76,7 @@ suite =
                         |> Result.map (\joined -> joined.room.members |> Array.map .role)
                     )
                 )
-        , U.test "joining again with the same token, from a new tab, is the same member, with a new name and the old role" <| \_ ->
+        , Test.test "joining again with the same token, from a new tab, is the same member, with a new name and the old role" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok { id = 2, count = 4, name = Just "Annie", role = Just Engineer, connected = Just True })
@@ -94,7 +94,7 @@ suite =
                             )
                     )
                 )
-        , U.test "a PM who left and opens the room again in a new tab is the PM" <| \_ ->
+        , Test.test "a PM who left and opens the room again in a new tab is the PM" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok (Just Pm))
                     (crew
@@ -103,7 +103,7 @@ suite =
                         |> Result.map (\again -> Array.get 0 again.room.members |> Maybe.map .role)
                     )
                 )
-        , U.test "someone still connected from another tab is refused, unless they take over" <| \_ ->
+        , Test.test "someone still connected from another tab is refused, unless they take over" <| \_ ->
             Task.succeed
                 (Expect.equal
                     { asked = Err OpenElsewhere, took = Ok 1, reloaded = Ok 1 }
@@ -112,7 +112,7 @@ suite =
                     , reloaded = enter { token = "t-pat", tab = "tab-t-pat", name = "Pat", role = Pm, takeOver = False } crew |> Result.map .id
                     }
                 )
-        , U.test "a name another member has is refused, whatever its case, even while they are away" <| \_ ->
+        , Test.test "a name another member has is refused, whatever its case, even while they are away" <| \_ ->
             Task.succeed
                 (Expect.equal
                     { same = Err NameTaken, otherCase = Err NameTaken, away = Err NameTaken, mine = Ok 2 }
@@ -122,7 +122,7 @@ suite =
                     , mine = enter { token = "t-ann", tab = "tab-t-ann", name = "ANN", role = Engineer, takeOver = False } crew |> Result.map .id
                     }
                 )
-        , U.test "a new room waits for the PM to explain the story: nobody votes and nothing stops until they say go" <| \_ ->
+        , Test.test "a new room waits for the PM to explain the story: nobody votes and nothing stops until they say go" <| \_ ->
             Task.succeed
                 (Expect.equal
                     { phase = Explaining, vote = Err NotStarted, stop = Err NotStarted, withdraw = Err NotStarted }
@@ -132,7 +132,7 @@ suite =
                     , withdraw = phaseOf (done [ by 2 Withdraw ] crew)
                     }
                 )
-        , U.test "the PM says go once, and the vote starts then" <| \_ ->
+        , Test.test "the PM says go once, and the vote starts then" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Ok (Voting { since = 13, limit = 0 }), Err PmOnly, Err AlreadyStarted ]
@@ -141,7 +141,7 @@ suite =
                     , phaseOf (done [ by 1 Start ] voting)
                     ]
                 )
-        , U.test "the PM may stop the vote before everyone has voted, and the round keeps how long it ran" <| \_ ->
+        , Test.test "the PM may stop the vote before everyone has voted, and the round keeps how long it ran" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok { phase = Revealed { took = 17 }, oz = [ NotVoted, Card "5", NotVoted, NotVoted ] })
@@ -149,7 +149,7 @@ suite =
                         |> Result.map (\room -> { phase = room.phase, oz = shown 4 room })
                     )
                 )
-        , U.test "the vote opens a countdown after go, and a vote before then is refused" <| \_ ->
+        , Test.test "the vote opens a countdown after go, and a vote before then is refused" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Err NotStarted, Ok (Card "5") ]
@@ -162,7 +162,7 @@ suite =
                         [ 12, 13 ]
                     )
                 )
-        , U.test "a vote with a time limit refuses late votes, and expires into a count" <| \_ ->
+        , Test.test "a vote with a time limit refuses late votes, and expires into a count" <| \_ ->
             let
                 limited =
                     done [ by 1 (SetLimit { seconds = 60 }), by 1 Start ] crew
@@ -183,7 +183,7 @@ suite =
                     , due = (Room.expire 90 limited).phase
                     }
                 )
-        , U.test "only the PM sets a time limit, and only one of the room's limits" <| \_ ->
+        , Test.test "only the PM sets a time limit, and only one of the room's limits" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Err PmOnly, Err (NoSuchLimit { seconds = 45 }), Ok 300 ]
@@ -192,7 +192,7 @@ suite =
                     , done [ by 1 (SetLimit { seconds = 300 }) ] crew |> Result.map .limit
                     ]
                 )
-        , U.test "a hat is the colour asked for, or one of the room's by number" <| \_ ->
+        , Test.test "a hat is the colour asked for, or one of the room's by number" <| \_ ->
             let
                 hatOf : String -> Room.Name -> Result Room.JoinRefusal (Maybe String)
                 hatOf color name =
@@ -201,7 +201,7 @@ suite =
             in
             Task.succeed
                 (Expect.equal [ Ok (Just "gold"), Ok (Just "blue") ] [ hatOf "gold" "Eve", hatOf "plaid" "Flo" ])
-        , U.test "before the reveal, a member sees their own card and only that the others voted" <| \_ ->
+        , Test.test "before the reveal, a member sees their own card and only that the others voted" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok
@@ -214,7 +214,7 @@ suite =
                         |> Result.map (\room -> { ann = shown 2 room, bo = shown 3 room, pm = shown 1 room })
                     )
                 )
-        , U.test "the votes are revealed when the last engineer votes, to everyone" <| \_ ->
+        , Test.test "the votes are revealed when the last engineer votes, to everyone" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok { phase = Revealed { took = 17 }, oz = [ NotVoted, Card "5", Card "8", NotVoted ] })
@@ -222,55 +222,55 @@ suite =
                         |> Result.map (\room -> { phase = room.phase, oz = shown 4 room })
                     )
                 )
-        , U.test "one vote of two reveals nothing" <| \_ -> Task.succeed (Expect.equal (Ok (Voting { since = 3, limit = 0 })) (phaseOf (done [ vote 2 "5" ] voting)))
-        , U.test "an engineer who leaves is not waited for" <| \_ ->
+        , Test.test "one vote of two reveals nothing" <| \_ -> Task.succeed (Expect.equal (Ok (Voting { since = 3, limit = 0 })) (phaseOf (done [ vote 2 "5" ] voting)))
+        , Test.test "an engineer who leaves is not waited for" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok (Revealed { took = 97 }))
                     (done [ vote 2 "5" ] voting |> Result.map (gone 3) |> phaseOf)
                 )
-        , U.test "a room with no engineers never reveals by itself" <| \_ ->
+        , Test.test "a room with no engineers never reveals by itself" <| \_ ->
             Task.succeed
                 (Expect.equal (Voting { since = 3, limit = 0 })
                     (voting |> gone 2 |> gone 3 |> .phase)
                 )
-        , U.test "an engineer may change their vote before the reveal" <| \_ ->
+        , Test.test "an engineer may change their vote before the reveal" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok [ NotVoted, Card "13", NotVoted, NotVoted ])
                     (done [ vote 2 "5", vote 2 "13" ] voting |> Result.map (shown 2))
                 )
-        , U.test "a withdrawn vote is no vote" <| \_ ->
+        , Test.test "a withdrawn vote is no vote" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok [ NotVoted, NotVoted, NotVoted, NotVoted ])
                     (done [ vote 2 "5", by 2 Withdraw ] voting |> Result.map (shown 1))
                 )
-        , U.test "only engineers vote" <| \_ ->
+        , Test.test "only engineers vote" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Err EngineersOnly, Err EngineersOnly ]
                     [ phaseOf (done [ vote 1 "5" ] voting), phaseOf (done [ vote 4 "5" ] voting) ]
                 )
-        , U.test "a card the deck does not have is refused" <| \_ ->
+        , Test.test "a card the deck does not have is refused" <| \_ ->
             Task.succeed (Expect.equal (Err (NoSuchCard { card = "XL" })) (phaseOf (done [ vote 2 "XL" ] voting)))
-        , U.test "nobody votes after the reveal" <| \_ ->
+        , Test.test "nobody votes after the reveal" <| \_ ->
             Task.succeed
                 (Expect.equal (Err AlreadyRevealed)
                     (phaseOf (done [ by 1 Reveal, vote 2 "5" ] voting))
                 )
-        , U.test "only the PM says go, stops the vote, asks for a re-vote, records, labels and switches the deck" <| \_ ->
+        , Test.test "only the PM says go, stops the vote, asks for a re-vote, records, labels and switches the deck" <| \_ ->
             Task.succeed
                 (Expect.equal (Array.repeat 6 (Err PmOnly))
                     (Array.map (\action -> phaseOf (done [ by 2 action ] voting))
                         [ Start, Reveal, Revote, Accept { estimate = "5" }, SetLabel { label = "x" }, SwitchDeck { deck = TShirt } ]
                     )
                 )
-        , U.test "a re-vote hides nothing old: the votes are gone, and the PM explains again" <| \_ ->
+        , Test.test "a re-vote hides nothing old: the votes are gone, and the PM explains again" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok { phase = Explaining, seen = [ NotVoted, NotVoted, NotVoted, NotVoted ] })
                     (done [ vote 2 "5", vote 3 "8", by 1 Revote ] voting
                         |> Result.map (\room -> { phase = room.phase, seen = shown 2 room })
                     )
                 )
-        , U.test "an estimate is recorded only after the reveal, and only one of the deck's" <| \_ ->
+        , Test.test "an estimate is recorded only after the reveal, and only one of the deck's" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Err RevealFirst, Err (NoSuchEstimate { estimate = "?" }) ]
@@ -278,7 +278,7 @@ suite =
                     , phaseOf (done [ by 1 Reveal, by 1 (Accept { estimate = "?" }) ] voting)
                     ]
                 )
-        , U.test "recording an estimate keeps the round and starts the next, without those who left" <| \_ ->
+        , Test.test "recording an estimate keeps the round and starts the next, without those who left" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok
@@ -316,7 +316,7 @@ suite =
                             )
                     )
                 )
-        , U.test "the deck switches only before the vote starts" <| \_ ->
+        , Test.test "the deck switches only before the vote starts" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Ok TShirt, Err DeckLocked ]
@@ -324,7 +324,7 @@ suite =
                     , done [ by 1 (SwitchDeck { deck = TShirt }) ] voting |> Result.map .deck
                     ]
                 )
-        , U.test "progress counts the connected engineers and those of them who voted" <| \_ ->
+        , Test.test "progress counts the connected engineers and those of them who voted" <| \_ ->
             Task.succeed
                 (Expect.equal
                     (Ok [ { engineers = 2, voted = 1, remaining = 1 }, { engineers = 1, voted = 1, remaining = 0 } ])
@@ -343,5 +343,5 @@ suite =
                             )
                     )
                 )
-        , U.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err NotInRoom) (phaseOf (done [ vote 9 "5" ] voting)))
+        , Test.test "someone not in the room cannot act" <| \_ -> Task.succeed (Expect.equal (Err NotInRoom) (phaseOf (done [ vote 9 "5" ] voting)))
         ]

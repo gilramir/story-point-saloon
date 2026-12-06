@@ -7,7 +7,7 @@ import ProtocolTests
 import RoomTests
 import SummaryTests
 import Task exposing (Task)
-import Test.Runner.UnitNode.Program as Program
+import Test.Runner.Node
 
 
 main : Task Never {}
@@ -15,9 +15,6 @@ main =
     Node.getEnvironment
         |> Task.andThen
             (\env ->
-                Program.run env
-                    { name = "story-point-saloon-shared"
-                    , version = "0.1.0"
-                    , suites = [ RoomTests.suite, SummaryTests.suite, ProtocolTests.suite ]
-                    }
+                Test.Runner.Node.run env
+                    [ RoomTests.suite, SummaryTests.suite, ProtocolTests.suite ]
             )

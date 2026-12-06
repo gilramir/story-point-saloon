@@ -4,17 +4,17 @@ module Fixture exposing (crew, done, enter, gone, plainSuite, voting)
 
 import Saloon.Deck exposing (Deck(..))
 import Saloon.Room as Room exposing (Role(..), Room)
-import Test.Runner.UnitNode as U
+import Test
 
 
-plainSuite : String -> Array (U.Test {}) -> U.Suite
+plainSuite : String -> Array (Test.Test {}) -> Test.Suite
 plainSuite name tests =
-    U.suite
+    Test.suite
         { name = name
-        , setUpSuite = U.noSuiteFixture
-        , tearDownSuite = U.noTearDown
-        , setUp = U.noFixture
-        , tearDown = U.noTearDown
+        , setUpSuite = Test.noSuiteFixture
+        , tearDownSuite = Test.noTearDown
+        , setUp = Test.noFixture
+        , tearDown = Test.noTearDown
         , tests = tests
         }
 

@@ -6,7 +6,7 @@ import Saloon.Deck exposing (Deck(..))
 import Saloon.Protocol as Protocol exposing (ClientMessage(..), NameProblem(..), ServerMessage(..))
 import Saloon.Room as Room exposing (Action(..), Refusal(..), Role(..))
 import Task
-import Test.Runner.UnitNode as U
+import Test
 
 
 clientMessages : Array ClientMessage
@@ -27,15 +27,15 @@ clientMessages =
     ]
 
 
-suite : U.Suite
+suite : Test.Suite
 suite =
     Fixture.plainSuite "Protocol"
-        [ U.test "every page message comes back as itself" <| \_ ->
+        [ Test.test "every page message comes back as itself" <| \_ ->
             Task.succeed
                 (Expect.equal (Array.map Ok clientMessages)
                     (Array.map (\m -> Protocol.decodeClient (Protocol.encodeClient m)) clientMessages)
                 )
-        , U.test "the room comes back as itself, as each member sees it" <| \_ ->
+        , Test.test "the room comes back as itself, as each member sees it" <| \_ ->
             let
                 room =
                     done
@@ -55,7 +55,7 @@ suite =
                 (Expect.equal (Array.map Ok views)
                     (Array.map (\m -> Protocol.decodeServer (Protocol.encodeServer m)) views)
                 )
-        , U.test "every phase comes back as itself, with the room's clock" <| \_ ->
+        , Test.test "every phase comes back as itself, with the room's clock" <| \_ ->
             let
                 rooms =
                     [ crew
@@ -83,12 +83,12 @@ suite =
                     ]
                     (Array.map sent rooms)
                 )
-        , U.test "a tossed reaction comes back as itself" <| \_ ->
+        , Test.test "a tossed reaction comes back as itself" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok (Tossed { by = 3, emoji = "🐎" }))
                     (Protocol.decodeServer (Protocol.encodeServer (Tossed { by = 3, emoji = "🐎" })))
                 )
-        , U.test "a hidden vote is not in the text sent to the others" <| \_ ->
+        , Test.test "a hidden vote is not in the text sent to the others" <| \_ ->
             let
                 room =
                     done [ { by = 2, action = Vote { card = "21" } } ] voting
@@ -101,12 +101,12 @@ suite =
                 (Expect.equal [ False, True, False, False ]
                     (Array.map (\you -> String.contains "\"21\"" (sent you)) [ 1, 2, 3, 4 ])
                 )
-        , U.test "a refusal comes back as itself" <| \_ ->
+        , Test.test "a refusal comes back as itself" <| \_ ->
             Task.succeed
                 (Expect.equal (Ok (Refused (NoSuchCard { card = "XL" })))
                     (Protocol.decodeServer (Protocol.encodeServer (Refused (NoSuchCard { card = "XL" }))))
                 )
-        , U.test "every refusal comes back as itself" <| \_ ->
+        , Test.test "every refusal comes back as itself" <| \_ ->
             let
                 refusals =
                     [ NotInRoom
@@ -130,14 +130,14 @@ suite =
                 (Expect.equal (Array.map (\r -> Ok (Refused r)) refusals)
                     (Array.map (\r -> Protocol.decodeServer (Protocol.encodeServer (Refused r))) refusals)
                 )
-        , U.test "a message that is not one says why" <| \_ ->
+        , Test.test "a message that is not one says why" <| \_ ->
             Task.succeed
                 (Expect.equal [ True, True ]
                     [ Protocol.decodeClient "{\"type\":\"shout\"}" |> Result.map (\_ -> False) |> Result.withDefault True
                     , Protocol.decodeClient "{\"type\":\"deck\",\"deck\":\"tarot\"}" |> Result.map (\_ -> False) |> Result.withDefault True
                     ]
                 )
-        , U.test "names are trimmed and 1 to 40 characters" <| \_ ->
+        , Test.test "names are trimmed and 1 to 40 characters" <| \_ ->
             Task.succeed
                 (Expect.equal [ Ok "Ann", Err NoName, Err NameTooLong ]
                     [ Protocol.cleanName "  Ann ", Protocol.cleanName "   ", Protocol.cleanName (String.repeat 41 "a") ]
