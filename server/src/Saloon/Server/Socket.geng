@@ -113,7 +113,12 @@ enter room who =
 
 
 {-| Start a room, if the saloon has fewer open than its limit, with the
-capacity the environment sets. -}
+capacity the environment sets. The rooms are counted again once it has
+started, the new one among them, and it is stopped if they are over the
+limit: another page may have made one between the count and the start
+(server/tla/README.md). A page that closes between the start and the second
+count leaves its room over the limit until it ends, empty, after
+`RoomServer`'s idle timeout. -}
 openRoom : { deck : Deck, pm : String } -> Task Refusal Pid
 openRoom made =
     setting "SALOON_MAX_ROOMS" 200
@@ -132,13 +137,28 @@ openRoom made =
                                             setting "SALOON_MAX_STORIES" 500
                                                 |> Task.andThen (\stories -> makeRoom 5 { deck = made.deck, pm = made.pm, capacity = { members = members, stories = stories } })
                                         )
+                                    |> Task.andThen (\started -> withinLimit most started)
                         )
+            )
+
+
+withinLimit : Int -> { pid : Pid, code : String } -> Task Refusal Pid
+withinLimit most started =
+    Registry.count "rooms-by-code"
+        |> Task.andThen
+            (\open ->
+                if open > most then
+                    Supervisor.terminateChild "rooms" started.code
+                        |> Task.andThen (\_ -> Task.fail { code = 4503, why = "saloon-full" })
+
+                else
+                    Task.succeed started.pid
             )
 
 
 {-| Start a room under a new code. A code already taken is drawn again, a
 few times. -}
-makeRoom : Int -> { deck : Deck, pm : String, capacity : Room.Capacity } -> Task Refusal Pid
+makeRoom : Int -> { deck : Deck, pm : String, capacity : Room.Capacity } -> Task Refusal { pid : Pid, code : String }
 makeRoom tries made =
     newCode
         |> Task.andThen
@@ -148,6 +168,7 @@ makeRoom tries made =
                         |> Supervisor.withRegistry "rooms-by-code"
                         |> Supervisor.withRestart Supervisor.Transient
                     )
+                    |> Task.map (\pid -> { pid = pid, code = code })
                     |> Task.onError
                         (\error ->
                             when error is

@@ -9,7 +9,7 @@
 
 -behaviour(cowboy_websocket).
 
--export([listen/2, code/2, replaced/3, setting/4, record/3]).
+-export([listen/2, code/2, replaced/3, setting/4, record/3, forget/3]).
 -export([execute/2]).
 -export([init/2, websocket_init/1, websocket_handle/2, websocket_info/2]).
 
@@ -68,6 +68,38 @@ execute(Req, Env) ->
 replaced({pid, Pid}, Succeed, _Fail) ->
     Pid ! replaced,
     Succeed(#{}).
+
+%% `Saloon.Server.Room.forget': once the room calling it is down, its child
+%% spec is deleted from the `rooms' supervisor. OTP keeps a Transient child's
+%% spec after it ends normally, which would keep every room ever opened
+%% (server/tla/README.md). The watcher is not linked to the room, which is
+%% about to end. The supervisor may hear the room go after the watcher does,
+%% so a spec still `running' is tried again a few times; a room started again
+%% after a crash stays running, and is left.
+forget(Code, Succeed, _Fail) ->
+    Room = self(),
+    spawn(fun() ->
+        Ref = erlang:monitor(process, Room),
+        receive {'DOWN', Ref, process, Room, _} -> ok end,
+        delete_child(Code, 10)
+    end),
+    Succeed(#{}).
+
+delete_child(_, 0) ->
+    ok;
+delete_child(Code, Tries) ->
+    case erlang:whereis(rooms) of
+        undefined ->
+            ok;
+        Sup ->
+            case catch supervisor:delete_child(Sup, Code) of
+                {error, running} ->
+                    timer:sleep(10),
+                    delete_child(Code, Tries - 1);
+                _ ->
+                    ok
+            end
+    end.
 
 %% `Saloon.Server.Socket.newCode': six characters, from an alphabet without
 %% the ones people misread (0 and O, 1, I and L).

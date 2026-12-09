@@ -15,7 +15,11 @@ its member sees it, so a hidden vote never leaves this process.
 **A room ends when it has been empty for 30 minutes.** Each connection is
 monitored, so a closed tab counts as gone. When the last one goes, the room
 sets a timer, and if nobody has come back when it fires, the process stops,
-and its code is free again.
+and its code is free again. A room sets the timer as it starts too, so that
+one nobody ever joins (its PM's page closed as it was made), or one started
+again after a crash that nobody comes back to, ends as well. As it ends, its
+place in its supervisor is given up (`forget`), which OTP would otherwise
+keep (server/tla/README.md).
 
 **One connection per member.** `Saloon.Room.join` refuses a member who is
 still connected from another tab, unless they take the room over. When they
@@ -55,7 +59,8 @@ idleTimeout =
 
 
 type alias State =
-    { born : Int64
+    { code : String
+    , born : Int64
     , room : Room
     , sockets : Dict Int { pid : Pid, connection : Int }
     , connections : Int
@@ -90,7 +95,8 @@ spec made =
                     |> Task.andThen (\_ -> Time.now)
                     |> Task.map
                         (\started ->
-                            { born = Time.posixToMillis started
+                            { code = made.code
+                            , born = Time.posixToMillis started
                             , room = Room.new made
                             , sockets = Dict.empty
                             , connections = 0
@@ -99,6 +105,9 @@ spec made =
                             , most = 0
                             }
                         )
+                    -- empty as it starts: the idle timer set now, so that a
+                    -- room nobody joins ends too
+                    |> Task.andThen idleCheck
                 )
         , handleCall = handleCall
         }
@@ -344,6 +353,7 @@ handleInfo info =
                 Idle { emptied } ->
                     if emptied == state.emptied && Dict.isEmpty state.sockets then
                         closing state
+                            |> Task.andThen (\_ -> forget state.code)
                             |> Task.map (\_ -> Server.Stop)
 
                     else
@@ -418,6 +428,13 @@ tell id message state =
 again from another one (`saloon_web`, 4409 `joined-elsewhere`). -}
 @extern(erlang, "saloon_web", "replaced")
 replaced : Pid -> Task x {}
+
+
+{-| Once this room's process is down, its child spec is deleted from the
+`rooms` supervisor, which OTP keeps for a Transient child that ends
+normally (`saloon_web`). -}
+@extern(erlang, "saloon_web", "forget")
+forget : String -> Task x {}
 
 
 {-| Write a line to the server's output, after the time and `saloon`. -}
