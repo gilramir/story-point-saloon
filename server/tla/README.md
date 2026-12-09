@@ -7,8 +7,10 @@ any step. The steps of different pages interleave, as they do on the BEAM.
 
 `MC.cfg` checks three pages, three codes, a limit of one room and one crash.
 `Fixed = FALSE` is the code as it was; `Fixed = TRUE` is the code with the
-three changes below. Run it with TLC, deadlock off (a run where every page
-has finished is not a fault):
+three changes below. `run.sh` checks each property alone, as it was and fixed,
+and holds the answers to the table below (32 s); TLC comes from the same
+nixpkgs pin as puritty's. By hand, deadlock off (a run where every page has
+finished is not a fault):
 
     tlc -deadlock -config MC.cfg Rooms.tla
 
