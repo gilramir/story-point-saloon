@@ -245,9 +245,20 @@ PM, and anyone else asking to be is an engineer. The answer is their id.
 The room refuses a name another member has, a member still connected from
 another tab, unless `takeOver` is set, and someone new when it already holds
 as many members as its capacity. A member coming back is never refused for
-that. -}
-join : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
+that.
+
+A join is at `now` on the room's clock, as a leave is, since it can end a
+vote: an engineer who voted and then lost their connection, while every
+other engineer did too, comes back to a vote that every connected engineer
+has cast, and the votes are revealed then. -}
+join : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool, now : Int } -> Room -> Result JoinRefusal { room : Room, id : Int }
 join who room =
+    joinOrBack who room
+        |> Result.map (\joined -> { joined | room = settle who.now joined.room })
+
+
+joinOrBack : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool, now : Int } -> Room -> Result JoinRefusal { room : Room, id : Int }
+joinOrBack who room =
     let
         found =
             Array.findFirst (\m -> m.token == who.token) room.members
@@ -285,7 +296,7 @@ join who room =
 
 
 {-| Someone the room has not seen joins. -}
-joinNew : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool } -> Room -> Result JoinRefusal { room : Room, id : Int }
+joinNew : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool, now : Int } -> Room -> Result JoinRefusal { room : Room, id : Int }
 joinNew who room =
     let
         role =

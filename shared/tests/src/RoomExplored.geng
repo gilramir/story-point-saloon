@@ -1,0 +1,309 @@
+module RoomExplored exposing (suite)
+
+{-| `Room` in every order: pages joining, closing and acting, and the room's
+clock moving, each step held to what `Saloon.Room`'s module doc says is
+true. The pages are kept as the server keeps them: a page that joins as a
+member already connected from another page replaces it (the server closes
+the old one with 4409, and ignores its close as a stale connection).
+
+The search is `Geng.Explore`'s, breadth first, so a rule broken comes with
+the fewest steps that break it. It found that a vote could be left waiting
+for nobody: an engineer who voted, back after every engineer had left,
+found the votes unrevealed, since a join did not settle the room (geng-lang
+`m4-model-check.md` §MK19.5).
+-}
+
+import Dict
+import Expect
+import Fixture
+import Geng.Explore as Explore
+import Saloon.Deck exposing (Deck(..))
+import Saloon.Room as Room exposing (Action(..), Phase(..), Role(..), Room, Shown(..))
+import Task
+import Test
+
+
+type alias Page =
+    { token : String, tab : String, name : Room.Name, role : Role }
+
+
+{-| The PM; Ann from two tabs, to take the room over and to reload; and
+Bo. -}
+pages : Array Page
+pages =
+    [ { token = "t-pat", tab = "a", name = "Pat", role = Pm }
+    , { token = "t-ann", tab = "a", name = "Ann", role = Engineer }
+    , { token = "t-ann", tab = "b", name = "Ann", role = Engineer }
+    , { token = "t-bo", tab = "a", name = "Bo", role = Engineer }
+    ]
+
+
+{-| The room, the room's clock, and each page's member while it is
+connected. -}
+type alias Node =
+    { room : Room
+    , now : Int
+    , conn : Array (Maybe Int)
+    , steps : Array String
+    }
+
+
+type Choice
+    = Join { page : Int, takeOver : Bool }
+    | Close Int
+    | Act { page : Int, action : Action }
+    | Tick Int
+    | Expire
+
+
+start : Node
+start =
+    { room = Room.new { code = "ABC234", deck = Fibonacci, pm = "t-pat", capacity = { members = 50, stories = 500 } }
+    , now = 0
+    , conn = Array.map (\_ -> Nothing) pages
+    , steps = []
+    }
+
+
+{-| What each role does: the PM all of a round, with a time limit; an
+engineer a vote, and taking it back. -}
+actions : Role -> Array Action
+actions role =
+    when role is
+        Pm ->
+            [ Start, Reveal, Revote, Accept { estimate = "3" }, SetLimit { seconds = 30 } ]
+
+        _ ->
+            [ Vote { card = "3" }, Withdraw ]
+
+
+{-| The clock moves by the countdown, up to 6, and once by the time limit,
+so that a vote can open, run out and be counted by the room's timer
+(`Expire`). -}
+open : Node -> Array Choice
+open n =
+    let
+        perPage =
+            Array.indexedMap
+                (\i c ->
+                    when c is
+                        Nothing ->
+                            [ Join { page = i, takeOver = False }, Join { page = i, takeOver = True } ]
+
+                        Just _ ->
+                            Array.pushFirst (Close i)
+                                (Array.get i pages
+                                    |> Maybe.map (\p -> Array.map (\a -> Act { page = i, action = a }) (actions p.role))
+                                    |> Maybe.withDefault []
+                                )
+                )
+                n.conn
+                |> Array.flatten
+
+        clock =
+            (if n.now < 6 then
+                [ Tick 3 ]
+
+             else
+                []
+            )
+                ++ (if n.now < 30 then
+                        [ Tick 30 ]
+
+                    else
+                        []
+                   )
+    in
+    perPage ++ clock ++ [ Expire ]
+
+
+step : Choice -> Node -> Explore.Stepped Node
+step c n =
+    let
+        next =
+            when c is
+                Join { page = i, takeOver } ->
+                    when Array.get i pages is
+                        Just p ->
+                            when Room.join { token = p.token, tab = p.tab, name = p.name, role = p.role, color = "", takeOver = takeOver, now = n.now } n.room is
+                                Ok j ->
+                                    { n
+                                        | room = j.room
+                                        , conn =
+                                            Array.indexedMap
+                                                (\k old ->
+                                                    if k == i then
+                                                        Just j.id
+
+                                                    else if old == Just j.id then
+                                                        Nothing
+
+                                                    else
+                                                        old
+                                                )
+                                                n.conn
+                                    }
+
+                                Err _ ->
+                                    n
+
+                        Nothing ->
+                            n
+
+                Close i ->
+                    when Array.get i n.conn |> Maybe.andThen identity is
+                        Just id ->
+                            { n | room = Room.leave { id = id, now = n.now } n.room, conn = Array.set i Nothing n.conn }
+
+                        Nothing ->
+                            n
+
+                Act { page = i, action } ->
+                    when Array.get i n.conn |> Maybe.andThen identity is
+                        Just id ->
+                            when Room.act { by = id, now = n.now } action n.room is
+                                Ok room ->
+                                    { n | room = room }
+
+                                Err _ ->
+                                    n
+
+                        Nothing ->
+                            n
+
+                Tick d ->
+                    { n | now = n.now + d }
+
+                Expire ->
+                    { n | room = Room.expire n.now n.room }
+
+        named =
+            { next | steps = Array.pushLast (inspect c ++ " at " ++ String.fromInt n.now) n.steps }
+    in
+    { node = named, broken = check named }
+
+
+{-| What the module doc says holds, after every step. -}
+check : Node -> Maybe String
+check n =
+    let
+        room =
+            n.room
+
+        members =
+            room.members
+
+        engineersHere =
+            Array.keepIf (\m -> m.role == Engineer && m.connected) members
+
+        voting =
+            when room.phase is
+                Voting _ ->
+                    True
+
+                _ ->
+                    False
+
+        revealed =
+            when room.phase is
+                Revealed _ ->
+                    True
+
+                _ ->
+                    False
+
+        pairs f =
+            Array.indexedMap (\i m -> { i = i, m = m }) members
+                |> Array.any (\a -> Array.indexedMap (\j m -> { j = j, m = m }) members |> Array.any (\b -> a.i < b.j && f a.m b.m))
+
+        pageIds =
+            Array.mapAndKeepJust identity n.conn
+
+        cardShown =
+            pageIds
+                |> Array.any
+                    (\you ->
+                        (Room.viewFor { you = you, now = n.now } room).members
+                            |> Array.any
+                                (\v ->
+                                    v.id /= you
+                                        && (when v.vote is
+                                                Card _ ->
+                                                    True
+
+                                                _ ->
+                                                    False
+                                           )
+                                )
+                    )
+
+        distinct =
+            Array.foldl
+                (\id acc ->
+                    if Array.member id acc then
+                        acc
+
+                    else
+                        Array.pushLast id acc
+                )
+                []
+                pageIds
+    in
+    if pairs (\a b -> a.token == b.token) then
+        Just "a person is in the room twice (one token, two members)"
+
+    else if pairs (\a b -> String.toLower a.name == String.toLower b.name) then
+        Just "two members have one name, letter case aside"
+
+    else if Array.any (\m -> m.role == Pm && m.token /= room.pm) members then
+        Just "a PM who is not the room's PM"
+
+    else if voting && not (Array.isEmpty engineersHere) && Array.all (\m -> Dict.member m.id room.votes) engineersHere then
+        Just "every connected engineer has voted, and the votes are not revealed"
+
+    else if not revealed && cardShown then
+        Just "a page is shown another member's card before the reveal"
+
+    else if Array.any (\id -> not (Array.any (\m -> m.id == id && m.connected) members)) pageIds then
+        Just "a connected page's member is not connected"
+
+    else if Array.length distinct /= Array.length pageIds then
+        Just "two pages are one member"
+
+    else
+        Nothing
+
+
+{-| Every order, until a round is recorded. A function, so that the search
+runs in its test and not as the suite loads. -}
+explore : {} -> Explore.Found
+explore _ =
+    Explore.breadthFirst
+        { limit = 1000000
+        , split = \x -> { kept = x, copy = x }
+        , open = open
+        , step = step
+        , key = \x -> inspect { room = x.room, now = x.now, conn = x.conn }
+        , ended = \x -> Array.length x.room.history >= 1 || Array.isEmpty (open x)
+        , steps = .steps
+        }
+        { node = start, broken = Nothing }
+
+
+suite : Test.Suite
+suite =
+    Fixture.plainSuite "Room explored"
+        [ Test.test "every order of the PM and Ann from two tabs and Bo, until a round is recorded: what the room promises holds" <| \_ ->
+            let
+                found =
+                    explore {}
+            in
+            Task.succeed
+                (when found.broken is
+                    Just b ->
+                        Expect.fail (b.what ++ ", after:\n    " ++ String.join "\n    " b.steps)
+
+                    Nothing ->
+                        Expect.pass
+                )
+        ]

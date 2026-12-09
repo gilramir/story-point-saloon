@@ -41,7 +41,7 @@ join token name role room =
 
 enter : { token : String, tab : String, name : Room.Name, role : Role, takeOver : Bool } -> Room -> Result Room.JoinRefusal { room : Room, id : Int }
 enter who room =
-    Room.join { token = who.token, tab = who.tab, name = who.name, role = who.role, color = "", takeOver = who.takeOver } room
+    Room.join { token = who.token, tab = who.tab, name = who.name, role = who.role, color = "", takeOver = who.takeOver, now = 0 } room
 
 
 {-| `crew` once Pat has said go, at 0 on the room's clock. -}

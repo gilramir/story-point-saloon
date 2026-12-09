@@ -3,9 +3,11 @@ geng = "0.6.0 <= v < 0.7.0"
 runtime = "node"
 
 [dependencies]
+"github.com/geng-language/explore" = "0.2.0 <= v < 0.3.0"
 "github.com/gilramir/story-point-saloon/shared" = "0.1.0 <= v < 0.2.0"
 
 # Until Geng's first release, the packages are a geng-lang checkout's working
 # trees (~/prj/geng-lang); afterwards these come from git by version.
 [sources]
+"github.com/geng-language/explore" = { path = "/home/gram/prj/geng-lang/packages/explore" }
 "github.com/gilramir/story-point-saloon/shared" = { path = ".." }

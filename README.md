@@ -313,6 +313,20 @@ that a hidden vote does not appear in any text sent to anyone but its voter.
 It does not wait out a time limit, which would take a minute; `Room.expire`'s
 unit tests check the rule.
 
+Because `Saloon.Room` is pure, one of the unit tests tries it in every order
+(`shared/tests/src/RoomExplored.geng`, with geng-lang's `Geng.Explore`). A PM,
+Ann from two tabs and Bo join, take over, close their pages, vote, take votes
+back, reveal, re-vote, record and set a time limit, while the room's clock
+moves and the limit runs out. After every step it checks what `Saloon.Room`
+promises: one member per person, unique names, only the room's PM is PM, no
+card seen before the reveal, and the votes revealed once every connected
+engineer has voted. That is about 5 seconds of the unit tests.
+
+It found a vote that waited for nobody. Ann votes, then she and Bo both lose
+their connections, then Ann comes back. Every connected engineer had voted,
+but a join did not count the votes, so the round waited until the PM
+revealed. A join now counts them, as a leave does.
+
 ## License
 
 BSD 3-Clause; see [LICENSE](LICENSE). The display face, Rye, is Sorkin Type

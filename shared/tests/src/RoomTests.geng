@@ -196,7 +196,7 @@ suite =
             let
                 hatOf : String -> Room.Name -> Result Room.JoinRefusal (Maybe String)
                 hatOf color name =
-                    Room.join { token = "t-" ++ color, tab = color, name = name, role = Engineer, color = color, takeOver = False } crew
+                    Room.join { token = "t-" ++ color, tab = color, name = name, role = Engineer, color = color, takeOver = False, now = 0 } crew
                         |> Result.map (\joined -> Array.findFirst (\m -> m.id == joined.id) joined.room.members |> Maybe.map (\found -> found.value.color))
             in
             Task.succeed
@@ -232,6 +232,19 @@ suite =
             Task.succeed
                 (Expect.equal (Voting { since = 3, limit = 0 })
                     (voting |> gone 2 |> gone 3 |> .phase)
+                )
+        , Test.test "an engineer who voted, coming back to a room whose engineers all left, reveals the votes" <| \_ ->
+            Task.succeed
+                (Expect.equal (Ok (Revealed { took = 117 }))
+                    (done [ vote 2 "5" ] voting
+                        |> Result.map (\r -> r |> gone 2 |> gone 3)
+                        |> Result.andThen
+                            (\room ->
+                                Room.join { token = "t-ann", tab = "tab-t-ann", name = "Ann", role = Engineer, color = "", takeOver = False, now = 120 } room
+                                    |> Result.mapError (\_ -> NotInRoom)
+                            )
+                        |> Result.map (\joined -> joined.room.phase)
+                    )
                 )
         , Test.test "an engineer may change their vote before the reveal" <| \_ ->
             Task.succeed

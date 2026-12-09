@@ -4,6 +4,7 @@ module Main exposing (main)
 
 import Node
 import ProtocolTests
+import RoomExplored
 import RoomTests
 import SummaryTests
 import Task exposing (Task)
@@ -16,5 +17,5 @@ main =
         |> Task.andThen
             (\env ->
                 Test.Runner.Node.run env
-                    [ RoomTests.suite, SummaryTests.suite, ProtocolTests.suite ]
+                    [ RoomTests.suite, RoomExplored.suite, SummaryTests.suite, ProtocolTests.suite ]
             )

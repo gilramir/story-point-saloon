@@ -140,6 +140,12 @@ handleCall request =
 
 joinAs : { pid : Pid, token : String, tab : String, name : String, color : String, role : String, takeOver : Bool } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
 joinAs who name state =
+    clock state
+        |> Task.andThen (\now -> joinedAt now who name state)
+
+
+joinedAt : Int -> { pid : Pid, token : String, tab : String, name : String, color : String, role : String, takeOver : Bool } -> Room.Name -> State -> Task Never { reply : Result String Int, state : State }
+joinedAt now who name state =
     when
         Room.join
             { token = who.token
@@ -148,6 +154,7 @@ joinAs who name state =
             , role = Room.roleFromName who.role |> Maybe.withDefault Room.Observer
             , color = who.color
             , takeOver = who.takeOver
+            , now = now
             }
             state.room
     is
