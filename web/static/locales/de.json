@@ -20,7 +20,7 @@
     "as": "Als",
     "join": "Beitreten",
     "startTitle": "Einen Raum eröffnen",
-    "startHint": "Du bist sein PM: Du legst die Stories fest, deckst die Karten auf und hältst die Schätzungen fest.",
+    "startHint": "Du bist sein PM: Du legst die Stories fest, deckst die Karten auf und hältst die Schätzungen fest. Du kannst auch mit abstimmen.",
     "deck": "Kartenspiel",
     "start": "Eröffnen"
   },
@@ -85,7 +85,10 @@
     "goHint": "Erkläre die Story und gib dann das Startsignal. Vorher kann niemand abstimmen.",
     "stop": "Abstimmung beenden und auszählen",
     "limit": "Zeitlimit",
-    "noLimit": "Keins"
+    "noLimit": "Keins",
+    "youVote": "Du stimmst ab",
+    "youVoteNo": "Nein, ich leite die Runde",
+    "youVoteYes": "Ja, mit dem Team"
   },
   "history": {
     "title": "Bisher geschätzt",
@@ -126,7 +129,7 @@
   "refusal": {
     "notInRoom": "Du bist nicht in diesem Raum.",
     "pmOnly": "Das kann nur der PM.",
-    "engineersOnly": "Nur Entwickler:innen stimmen ab.",
+    "engineersOnly": "Nur Entwickler:innen stimmen ab, und der PM, wenn er es angekündigt hat.",
     "alreadyRevealed": "Die Karten sind schon aufgedeckt.",
     "noSuchCard": "In diesem Kartenspiel gibt es keine Karte {{card}}.",
     "revealFirst": "Decke zuerst die Karten auf.",

@@ -20,7 +20,7 @@
     "as": "Como",
     "join": "Unirse",
     "startTitle": "Crear una sala",
-    "startHint": "Serás su PM: defines las historias, revelas los votos y registras las estimaciones.",
+    "startHint": "Serás su PM: defines las historias, revelas los votos y registras las estimaciones. También puedes votar.",
     "deck": "Baraja",
     "start": "Crear"
   },
@@ -85,7 +85,10 @@
     "goHint": "Explica la historia y luego da la salida. Nadie puede votar hasta entonces.",
     "stop": "Cerrar y contar los votos",
     "limit": "Límite de tiempo",
-    "noLimit": "Ninguno"
+    "noLimit": "Ninguno",
+    "youVote": "Tú votas",
+    "youVoteNo": "No, dirijo la sesión",
+    "youVoteYes": "Sí, con el equipo"
   },
   "history": {
     "title": "Estimado hasta ahora",
@@ -126,7 +129,7 @@
   "refusal": {
     "notInRoom": "No estás en esta sala.",
     "pmOnly": "Solo el PM puede hacer eso.",
-    "engineersOnly": "Solo votan los ingenieros.",
+    "engineersOnly": "Solo votan los ingenieros, y el PM si dijo que votaría.",
     "alreadyRevealed": "Los votos ya se revelaron.",
     "noSuchCard": "Esta baraja no tiene la carta {{card}}.",
     "revealFirst": "Primero revela los votos.",

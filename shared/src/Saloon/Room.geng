@@ -18,6 +18,7 @@ module Saloon.Room exposing
     , connectedCount
     , countdown
     , expire
+    , isVoter
     , join
     , leave
     , limits
@@ -40,15 +41,18 @@ PM when the room has to start again.
 Engineers vote; observers watch. The PM sets the story's label, explains the
 story, says go, stops the vote early if someone has wandered off, asks for a
 re-vote, records the estimate the team agreed on, and switches the deck
-before a vote starts.
+before a vote starts. **The PM may vote too**, as a lead engineer who runs
+the session does: the room's `pmVotes`, which the PM sets before a vote
+starts ([`SetPmVotes`](#Action)), and then they are a voter as an engineer
+is ([`isVoter`](#isVoter)), and the reveal waits for them as well.
 
 **A round is explained, then voted on, then revealed.** Nobody can vote
 until the PM says go ([`Start`](#Action)), so that the story is heard
 first; the room keeps the second the vote started, on its own clock, so
 everyone can see how long it is taking. **The votes are revealed when the
-last connected engineer votes**, or when the PM stops the vote, and the round
+last connected voter votes**, or when the PM stops the vote, and the round
 keeps how long the voting took. A re-vote goes back to explaining. Until the
-reveal an engineer may change their vote, and nobody else
+reveal a voter may change their vote, and nobody else
 learns what it is: [`viewFor`](#viewFor) is the only way a room leaves the
 server, and before the reveal it shows another person's vote as
 [`Voted`](#Shown), never the card.
@@ -73,7 +77,7 @@ reload, and takes over without asking. **Names are unique** in a room, letter
 case aside, and stay taken while their member is away, since the summary
 tells the votes apart by name.
 
-@docs Room, Capacity, new, Role, roleName, roleFromName, Name, Member, Phase, Estimated
+@docs Room, Capacity, new, Role, roleName, roleFromName, isVoter, Name, Member, Phase, Estimated
 @docs join, JoinRefusal, colors, leave, Action, act, Refusal, connectedCount
 @docs countdown, limits, expire, reactions
 @docs View, MemberView, Shown, viewFor, Progress, progress, remaining
@@ -120,6 +124,22 @@ roleFromName wire =
 
         _ ->
             Nothing
+
+
+{-| Whether someone in this role votes, when the PM votes or not
+(`pmVotes`): engineers do, observers do not, and the PM when they said they
+would. -}
+isVoter : Bool -> Role -> Bool
+isVoter pmVotes role =
+    when role is
+        Pm ->
+            pmVotes
+
+        Engineer ->
+            True
+
+        Observer ->
+            False
 
 
 {-| Someone who has joined. `id` is what the others know them by, `token`
@@ -180,7 +200,7 @@ type Phase
 
 
 {-| A round the PM recorded: its label, the deck it was voted with, each
-engineer's card by name with how many seconds into the vote they cast it,
+voter's card by name with how many seconds into the vote they cast it,
 the estimate the team agreed on, and how many seconds the voting took. -}
 type alias Estimated =
     { number : Int
@@ -201,6 +221,7 @@ type alias Room =
     , round : Int
     , label : String
     , limit : Int
+    , pmVotes : Bool
     , votes : Dict Int { card : String, after : Int }
     , members : Array Member
     , nextId : Int
@@ -229,6 +250,7 @@ new made =
     , round = 1
     , label = ""
     , limit = 0
+    , pmVotes = False
     , votes = Dict.empty
     , members = []
     , nextId = 1
@@ -248,8 +270,8 @@ as many members as its capacity. A member coming back is never refused for
 that.
 
 A join is at `now` on the room's clock, as a leave is, since it can end a
-vote: an engineer who voted and then lost their connection, while every
-other engineer did too, comes back to a vote that every connected engineer
+vote: a voter who voted and then lost their connection, while every
+other voter did too, comes back to a vote that every connected voter
 has cast, and the votes are revealed then. -}
 join : { token : String, tab : String, name : Name, role : Role, color : String, takeOver : Bool, now : Int } -> Room -> Result JoinRefusal { room : Room, id : Int }
 join who room =
@@ -353,7 +375,7 @@ type JoinRefusal
 
 
 {-| A member's connection closed, at `now` on the room's clock. Their vote
-stays, but the round no longer waits for them: if every engineer still here
+stays, but the round no longer waits for them: if every voter still here
 has voted, the votes are revealed. -}
 leave : { id : Int, now : Int } -> Room -> Room
 leave gone room =
@@ -380,7 +402,9 @@ connectedCount room =
 
 {-| What a member asks the room to do. `Start` is the PM's "go", once the
 story has been explained; `Reveal` is the PM stopping the vote and counting
-it before everyone has voted. -}
+it before everyone has voted; `SetPmVotes` is the PM saying whether they
+vote too, while the story is being explained, so that who the vote waits
+for does not change while it runs. -}
 type Action
     = Start
     | Vote { card : String }
@@ -391,6 +415,7 @@ type Action
     | SetLabel { label : String }
     | SwitchDeck { deck : Deck }
     | SetLimit { seconds : Int }
+    | SetPmVotes { votes : Bool }
 
 
 {-| Why the room refused an action. It is a code, not a sentence, so each
@@ -418,8 +443,8 @@ type Refusal
 {-| Member `by` acts, at `now` on the room's clock (whole seconds, counted
 by whoever runs the room). The answer is the room after it, or why the room
 refused: an action for another role, a vote before the PM said go or after
-the reveal, a card the deck does not have, a deck switch once the vote has
-started.
+the reveal, a card the deck does not have, a deck switch or a change to
+whether the PM votes once the vote has started.
 
 A vote that is the last one counts the votes there and then, and the round
 remembers how long the voting took. -}
@@ -475,7 +500,7 @@ act { by, now } action room =
                         )
 
                 Vote { card } ->
-                    if member.role /= Engineer then
+                    if not (isVoter room.pmVotes member.role) then
                         Err EngineersOnly
 
                     else
@@ -538,8 +563,22 @@ act { by, now } action room =
                                 Ok { room | limit = seconds }
                         )
 
+                SetPmVotes { votes } ->
+                    pmOnly
+                        (\_ ->
+                            when room.phase is
+                                Explaining ->
+                                    Ok { room | pmVotes = votes }
 
-{-| The round's votes, by name, in the order the engineers joined. -}
+                                Voting _ ->
+                                    Err AlreadyStarted
+
+                                Revealed _ ->
+                                    Err AlreadyRevealed
+                        )
+
+
+{-| The round's votes, by name, in the order the voters joined. -}
 namedVotes : Room -> Array { name : String, card : String, after : Int }
 namedVotes room =
     Array.mapAndKeepJust
@@ -627,13 +666,13 @@ expire now room =
             room
 
 
-{-| Reveal the votes once every connected engineer has voted, if there is
+{-| Reveal the votes once every connected voter has voted, if there is
 at least one. -}
 settle : Int -> Room -> Room
 settle now room =
     let
         waiting =
-            Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
+            Array.keepIf (\m -> isVoter room.pmVotes m.role && m.connected) room.members
     in
     if not (Array.isEmpty waiting) && Array.all (\m -> Dict.member m.id room.votes) waiting then
         reveal now room
@@ -670,6 +709,7 @@ type alias View =
     , round : Int
     , label : String
     , limit : Int
+    , pmVotes : Bool
     , members : Array MemberView
     , history : Array Estimated
     }
@@ -697,6 +737,7 @@ viewFor { you, now } room =
     , round = room.round
     , label = room.label
     , limit = room.limit
+    , pmVotes = room.pmVotes
     , members =
         Array.map
             (\m ->
@@ -723,9 +764,11 @@ viewFor { you, now } room =
     }
 
 
-{-| How far the round's voting has come: how many engineers are here, and
-how many of them have voted. The invariant, `voted <= engineers`, holds of
-every `Progress`: the compiler proves it where one is built, in
+{-| How far the round's voting has come: how many voters are here (the
+engineers, and the PM if they vote; the field keeps the name `engineers`,
+which the pages' text uses), and how many of them have voted. The
+invariant, `voted <= engineers`, holds of every `Progress`: the compiler
+proves it where one is built, in
 [`progress`](#progress), and every reader may count on it, as
 [`remaining`](#remaining) does. -}
 type alias Progress =
@@ -734,15 +777,15 @@ type alias Progress =
     }
 
 
-{-| The round's voting as one member sees it: the connected engineers, and
-those of them who have voted. Those who voted are some of the engineers, and
+{-| The round's voting as one member sees it: the connected voters, and
+those of them who have voted. Those who voted are some of the voters, and
 `Array.keepIf` promises an array no longer than the one it was given, which
 is how the checker knows `voted <= engineers`. -}
 progress : View -> Progress
 progress room =
     let
         engineers =
-            Array.keepIf (\m -> m.role == Engineer && m.connected) room.members
+            Array.keepIf (\m -> isVoter room.pmVotes m.role && m.connected) room.members
 
         voted =
             Array.keepIf (\m -> m.vote /= NotVoted) engineers
@@ -752,7 +795,7 @@ progress room =
     }
 
 
-{-| How many engineers have still to vote, never negative: a `Progress`
+{-| How many voters have still to vote, never negative: a `Progress`
 keeps `voted <= engineers`, so no test is needed. -}
 remaining : Progress -> Nat
 remaining p =

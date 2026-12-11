@@ -251,6 +251,31 @@ await check("the PM may stop the vote before everyone has voted", async () => {
   await next(pm, state((r) => r.phase.is === "explaining"), "back to explaining");
 });
 
+await check("a PM who says they vote too is waited for, and only while the story is explained may they change it", async () => {
+  send(pm, { type: "vote", card: "5" });
+  assert.equal((await next(pm, (m) => m.type === "refused", "the PM's vote before they said")).code, "engineers-only");
+  send(ann, { type: "pmVotes", votes: true });
+  assert.equal((await next(ann, (m) => m.type === "refused", "Ann speaking for the PM")).code, "pm-only");
+  send(pm, { type: "pmVotes", votes: true });
+  await next(oz, state((r) => r.pmVotes === true), "the PM votes too");
+  send(pm, { type: "start" });
+  await next(pm, state((r) => r.phase.is === "voting"), "round 2's second vote");
+  send(pm, { type: "pmVotes", votes: false });
+  assert.equal((await next(pm, (m) => m.type === "refused", "a change mid-vote")).code, "already-started");
+  await countdown();
+  send(ann, { type: "vote", card: "5" });
+  send(bo, { type: "vote", card: "8" });
+  const waiting = await next(oz, state((r) => named(r, "Ann").voted && named(r, "Bo").voted), "both engineers voted");
+  assert.equal(waiting.room.phase.is, "voting");
+  send(pm, { type: "vote", card: "13" });
+  const seen = await next(oz, state((r) => r.phase.is === "revealed"), "the reveal on the PM's vote");
+  assert.deepEqual(["Pat", "Ann", "Bo"].map((n) => named(seen.room, n).card), ["13", "5", "8"]);
+  send(pm, { type: "revote" });
+  await next(pm, state((r) => r.phase.is === "explaining"), "back to explaining");
+  send(pm, { type: "pmVotes", votes: false });
+  await next(oz, state((r) => r.pmVotes === false), "the PM no longer votes");
+});
+
 await check("someone who reconnects is the same person", async () => {
   ann.socket.close();
   await next(pm, state((r) => !named(r, "Ann").connected), "Ann away");

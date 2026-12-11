@@ -24,6 +24,8 @@ clientMessages =
     , Act (Accept { estimate = "13" })
     , Act (SetLabel { label = "PROJ-9" })
     , Act (SwitchDeck { deck = PowersOfTwo })
+    , Act (SetPmVotes { votes = True })
+    , Act (SetPmVotes { votes = False })
     ]
 
 

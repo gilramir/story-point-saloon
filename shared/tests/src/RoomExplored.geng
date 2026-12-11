@@ -65,13 +65,14 @@ start =
     }
 
 
-{-| What each role does: the PM all of a round, with a time limit; an
-engineer a vote, and taking it back. -}
+{-| What each role does: the PM all of a round, with a time limit, and
+saying they vote too, and then voting; an engineer a vote, and taking it
+back. -}
 actions : Role -> Array Action
 actions role =
     when role is
         Pm ->
-            [ Start, Reveal, Revote, Accept { estimate = "3" }, SetLimit { seconds = 30 } ]
+            [ Start, Reveal, Revote, Accept { estimate = "3" }, SetLimit { seconds = 30 }, SetPmVotes { votes = True }, Vote { card = "5" } ]
 
         _ ->
             [ Vote { card = "3" }, Withdraw ]
@@ -193,8 +194,11 @@ check n =
         members =
             room.members
 
-        engineersHere =
-            Array.keepIf (\m -> m.role == Engineer && m.connected) members
+        votes m =
+            m.role == Engineer || (m.role == Pm && room.pmVotes)
+
+        votersHere =
+            Array.keepIf (\m -> votes m && m.connected) members
 
         voting =
             when room.phase is
@@ -258,8 +262,11 @@ check n =
     else if Array.any (\m -> m.role == Pm && m.token /= room.pm) members then
         Just "a PM who is not the room's PM"
 
-    else if voting && not (Array.isEmpty engineersHere) && Array.all (\m -> Dict.member m.id room.votes) engineersHere then
-        Just "every connected engineer has voted, and the votes are not revealed"
+    else if voting && not (Array.isEmpty votersHere) && Array.all (\m -> Dict.member m.id room.votes) votersHere then
+        Just "every connected voter has voted, and the votes are not revealed"
+
+    else if Array.any (\m -> Dict.member m.id room.votes && not (votes m)) members then
+        Just "someone who does not vote has a vote"
 
     else if not revealed && cardShown then
         Just "a page is shown another member's card before the reveal"

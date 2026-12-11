@@ -35,6 +35,16 @@ phaseOf =
     Result.map .phase
 
 
+{-| `crew` once Pat has said they vote too, and then go, at 0 on the room's
+clock. -}
+pmVoting : Room
+pmVoting =
+    crew
+        |> Room.act { by = 1, now = 0 } (SetPmVotes { votes = True })
+        |> Result.andThen (Room.act { by = 1, now = 0 } Start)
+        |> Result.withDefault crew
+
+
 suite : Test.Suite
 suite =
     Fixture.plainSuite "Room"
@@ -256,11 +266,46 @@ suite =
                 (Expect.equal (Ok [ NotVoted, NotVoted, NotVoted, NotVoted ])
                     (done [ vote 2 "5", by 2 Withdraw ] voting |> Result.map (shown 1))
                 )
-        , Test.test "only engineers vote" <| \_ ->
+        , Test.test "only engineers vote, while the PM has not said they vote too" <| \_ ->
             Task.succeed
                 (Expect.equal
                     [ Err EngineersOnly, Err EngineersOnly ]
                     [ phaseOf (done [ vote 1 "5" ] voting), phaseOf (done [ vote 4 "5" ] voting) ]
+                )
+        , Test.test "a PM who votes too is waited for, and their card is recorded with the engineers'" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    { engineersOnly = Ok (Voting { since = 3, limit = 0 })
+                    , all = Ok (Revealed { took = 27 })
+                    , recorded = Ok [ "Pat 13", "Ann 5", "Bo 8" ]
+                    }
+                    { engineersOnly = phaseOf (done [ vote 2 "5", vote 3 "8" ] pmVoting)
+                    , all = phaseOf (done [ vote 2 "5", vote 3 "8", vote 1 "13" ] pmVoting)
+                    , recorded =
+                        done [ vote 2 "5", vote 3 "8", vote 1 "13", by 1 (Accept { estimate = "8" }) ] pmVoting
+                            |> Result.map (\room -> Array.map (\e -> Array.map (\v -> v.name ++ " " ++ v.card) e.votes) room.history |> Array.flatten)
+                    }
+                )
+        , Test.test "a PM who votes too is counted in the progress, and an observer still does not vote" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    { before = { engineers = 2, voted = 0 }, after = { engineers = 3, voted = 1 }, oz = Err EngineersOnly }
+                    { before = Room.progress (Room.viewFor { you = 4, now = 5 } voting)
+                    , after =
+                        done [ vote 1 "5" ] pmVoting
+                            |> Result.map (\room -> Room.progress (Room.viewFor { you = 4, now = 15 } room))
+                            |> Result.withDefault { engineers = 0, voted = 0 }
+                    , oz = phaseOf (done [ vote 4 "5" ] pmVoting)
+                    }
+                )
+        , Test.test "the PM says whether they vote only while the story is explained, and can change their mind then" <| \_ ->
+            Task.succeed
+                (Expect.equal
+                    [ Ok False, Err AlreadyStarted, Err AlreadyRevealed ]
+                    [ done [ by 1 (SetPmVotes { votes = True }), by 1 (SetPmVotes { votes = False }) ] crew |> Result.map .pmVotes
+                    , done [ by 1 (SetPmVotes { votes = False }) ] pmVoting |> Result.map .pmVotes
+                    , done [ by 1 Reveal, by 1 (SetPmVotes { votes = True }) ] voting |> Result.map .pmVotes
+                    ]
                 )
         , Test.test "a card the deck does not have is refused" <| \_ ->
             Task.succeed (Expect.equal (Err (NoSuchCard { card = "XL" })) (phaseOf (done [ vote 2 "XL" ] voting)))
@@ -269,11 +314,11 @@ suite =
                 (Expect.equal (Err AlreadyRevealed)
                     (phaseOf (done [ by 1 Reveal, vote 2 "5" ] voting))
                 )
-        , Test.test "only the PM says go, stops the vote, asks for a re-vote, records, labels and switches the deck" <| \_ ->
+        , Test.test "only the PM says go, stops the vote, asks for a re-vote, records, labels, switches the deck and says whether they vote" <| \_ ->
             Task.succeed
-                (Expect.equal (Array.repeat 6 (Err PmOnly))
-                    (Array.map (\action -> phaseOf (done [ by 2 action ] voting))
-                        [ Start, Reveal, Revote, Accept { estimate = "5" }, SetLabel { label = "x" }, SwitchDeck { deck = TShirt } ]
+                (Expect.equal (Array.repeat 7 (Err PmOnly))
+                    (Array.map (\action -> phaseOf (done [ by 2 action ] crew))
+                        [ Start, Reveal, Revote, Accept { estimate = "5" }, SetLabel { label = "x" }, SwitchDeck { deck = TShirt }, SetPmVotes { votes = True } ]
                     )
                 )
         , Test.test "a re-vote hides nothing old: the votes are gone, and the PM explains again" <| \_ ->

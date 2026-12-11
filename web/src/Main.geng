@@ -610,7 +610,7 @@ received text arrived model =
 
 {-| What changed in the room that the page sounds, if anything: the PM
 saying go, a card dealt, the cards turned over (with cheers when everyone
-agrees), or this engineer now the last one the room waits for. -}
+agrees), or this voter now the last one the room waits for. -}
 sounds : View -> View -> Maybe String
 sounds before after =
     let
@@ -619,7 +619,7 @@ sounds before after =
 
         lastOne room =
             voting room
-                && (member room.you room |> Maybe.map (\m -> m.role == Engineer && m.vote == NotVoted) |> Maybe.withDefault False)
+                && (member room.you room |> Maybe.map (\m -> Room.isVoter room.pmVotes m.role && m.vote == NotVoted) |> Maybe.withDefault False)
                 && Room.remaining (Room.progress room) == 1
     in
     if before.phase == Explaining && voting after then
@@ -703,7 +703,7 @@ agreedByAll room =
             revealedCards room
 
         missing =
-            Array.any (\m -> m.role == Engineer && m.vote == NotVoted) room.members
+            Array.any (\m -> Room.isVoter room.pmVotes m.role && m.vote == NotVoted) room.members
     in
     Array.length cards >= 2 && not missing && (Summary.tally room.deck cards).consensus
 
@@ -1150,7 +1150,7 @@ roomView model r =
                     , tallyView i18n room
                     , showdownView i18n room
                     ]
-        , if myRole == Engineer then
+        , if Room.isVoter room.pmVotes myRole then
             hand i18n room me (opened model r)
 
           else
@@ -1234,7 +1234,7 @@ holdout room =
             Room.progress room
 
         waiting =
-            Array.keepIf (\m -> m.role == Engineer && m.connected && m.vote == NotVoted) room.members
+            Array.keepIf (\m -> Room.isVoter room.pmVotes m.role && m.connected && m.vote == NotVoted) room.members
     in
     when Array.first waiting is
         Just m ->
@@ -1417,7 +1417,7 @@ votingProgress i18n room =
             Room.progress room
 
         waiting =
-            Array.keepIf (\m -> m.role == Engineer && m.connected && m.vote == NotVoted) room.members
+            Array.keepIf (\m -> Room.isVoter room.pmVotes m.role && m.connected && m.vote == NotVoted) room.members
                 |> Array.map .name
     in
     if p.engineers == 0 then
@@ -1462,20 +1462,19 @@ seat i18n room m =
             , { name = "me", on = m.id == room.you }
             ]
         ]
-        [ when m.role is
-            Engineer ->
-                when m.vote is
-                    NotVoted ->
-                        Html.div [ A.class "card empty" ] []
+        [ if Room.isVoter room.pmVotes m.role then
+            when m.vote is
+                NotVoted ->
+                    Html.div [ A.class "card empty" ] []
 
-                    Voted ->
-                        Html.div [ A.class "card back" ] []
+                Voted ->
+                    Html.div [ A.class "card back" ] []
 
-                    Card c ->
-                        Html.div (cardLook room.deck c [ { name = "card face", on = True } ]) [ Html.text c ]
+                Card c ->
+                    Html.div (cardLook room.deck c [ { name = "card face", on = True } ]) [ Html.text c ]
 
-            _ ->
-                Html.div [ A.class "card none" ] []
+          else
+            Html.div [ A.class "card none" ] []
         , Html.div [ A.class "who" ]
             [ if m.role == Pm then
                 Html.span [ A.class "badge", A.title (I18n.t i18n "badge.sheriff"), A.attribute "role" "img", A.attribute "aria-label" (I18n.t i18n "badge.sheriff") ] []
@@ -1518,9 +1517,9 @@ tallyView i18n room =
         most =
             Array.foldl (\c m -> max c.count m) 1 counted.counts
 
-        -- the engineers the PM did not wait for
+        -- the voters the PM did not wait for
         missing =
-            Array.keepIf (\m -> m.role == Engineer && m.vote == NotVoted) room.members
+            Array.keepIf (\m -> Room.isVoter room.pmVotes m.role && m.vote == NotVoted) room.members
                 |> Array.map .name
     in
     Html.div [ A.class "tally" ]
@@ -1660,6 +1659,10 @@ pmControls i18n r =
                         )
                         Room.limits
                     )
+                , picker (t "pm.youVote")
+                    [ { label = t "pm.youVoteNo", chosen = not room.pmVotes, msg = Do (SetPmVotes { votes = False }) }
+                    , { label = t "pm.youVoteYes", chosen = room.pmVotes, msg = Do (SetPmVotes { votes = True }) }
+                    ]
                 ]
 
             Voting _ ->

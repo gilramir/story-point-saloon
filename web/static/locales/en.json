@@ -20,7 +20,7 @@
     "as": "As",
     "join": "Join",
     "startTitle": "Start a room",
-    "startHint": "You'll be its PM: you set the stories, reveal, and record the estimates.",
+    "startHint": "You'll be its PM: you set the stories, reveal, and record the estimates. You can vote too.",
     "deck": "Deck",
     "start": "Start"
   },
@@ -85,7 +85,10 @@
     "goHint": "Explain the story, then say go. Nobody can vote until you do.",
     "stop": "Stop and count the votes",
     "limit": "Time limit",
-    "noLimit": "None"
+    "noLimit": "None",
+    "youVote": "You vote",
+    "youVoteNo": "No, I run the session",
+    "youVoteYes": "Yes, with the team"
   },
   "history": {
     "title": "Estimated so far",
@@ -126,7 +129,7 @@
   "refusal": {
     "notInRoom": "You are not in this room.",
     "pmOnly": "Only the PM can do that.",
-    "engineersOnly": "Only engineers vote.",
+    "engineersOnly": "Only engineers vote, and the PM if they said they would.",
     "alreadyRevealed": "The votes are already revealed.",
     "noSuchCard": "There is no {{card}} card in this deck.",
     "revealFirst": "Reveal the votes first.",

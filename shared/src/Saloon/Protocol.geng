@@ -178,6 +178,9 @@ encodeAction action =
         SetLimit { seconds } ->
             tagged "limit" [ { key = "seconds", value = Encode.int seconds } ]
 
+        SetPmVotes { votes } ->
+            tagged "pmVotes" [ { key = "votes", value = Encode.bool votes } ]
+
 
 deckDecoder : Decoder Deck
 deckDecoder =
@@ -271,6 +274,9 @@ clientDecoder kind =
         "limit" ->
             act (Decode.map (\seconds -> SetLimit { seconds = seconds }) (Decode.field "seconds" Decode.int))
 
+        "pmVotes" ->
+            act (Decode.map (\votes -> SetPmVotes { votes = votes }) (Decode.field "votes" Decode.bool))
+
         "toss" ->
             Decode.map (\emoji -> Toss { emoji = emoji }) (string "emoji")
 
@@ -305,6 +311,7 @@ encodeView view =
         , { key = "round", value = Encode.int view.round }
         , { key = "label", value = Encode.string view.label }
         , { key = "limit", value = Encode.int view.limit }
+        , { key = "pmVotes", value = Encode.bool view.pmVotes }
         , { key = "members", value = Encode.array encodeMember view.members }
         , { key = "history", value = Encode.array encodeEstimated view.history }
         ]
@@ -431,10 +438,11 @@ phaseDecoder =
 
 viewDecoder : Decoder View
 viewDecoder =
-    Decode.map3 (\view now limit -> { view | now = now, limit = limit })
+    Decode.map4 (\view now limit pmVotes -> { view | now = now, limit = limit, pmVotes = pmVotes })
         viewWithoutNow
         (Decode.field "now" Decode.int)
         (Decode.field "limit" Decode.int)
+        (Decode.field "pmVotes" Decode.bool)
 
 
 viewWithoutNow : Decoder View
@@ -449,6 +457,7 @@ viewWithoutNow =
             , round = round
             , label = label
             , limit = 0
+            , pmVotes = False
             , members = members
             , history = history
             }

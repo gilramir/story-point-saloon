@@ -27,7 +27,9 @@ server) and for JavaScript (the page).
   and powers of two. Every deck also has `?` ("I can't say") and `☕` ("I need
   a break").
 - **Roles:** the PM who made the room, engineers who vote, and observers who
-  watch.
+  watch. The PM can vote too, as a lead engineer who runs the session
+  does: they say so before a vote starts ("You vote: Yes, with the team"),
+  and then they get cards and the reveal waits for them as for anyone.
 - **Explain first, then vote.** Each story starts with the PM explaining
   it, and nobody can vote until the PM presses **Go!**. Every page then
   counts "3, 2, 1, Draw!", and the server takes no vote before the draw, so
@@ -45,13 +47,14 @@ server) and for JavaScript (the page).
   voted is prompted, more urgently once everyone else has: "Everyone else
   has voted. They're waiting for you." The browser tab's title counts too,
   "(2/3 voted) Story Point Saloon", for whoever is looking at another tab.
-- **The reveal** happens when the last connected engineer votes, or when the
+- **The reveal** happens when the last connected voter votes, or when the
   PM presses "Stop and count the votes", so someone who has walked away
   doesn't hold up the room. The clock stops, and shows how long the vote
   took.
 - **The PM** labels each story (optional, e.g. `PROJ-142 Login page`), says
   go, stops the vote, asks for a re-vote (which goes back to explaining),
-  records the agreed estimate, and switches the deck before a vote starts.
+  records the agreed estimate, and switches the deck, and says whether they
+  vote too, before a vote starts.
 - **After the reveal,** everyone sees the spread (lowest to highest, in the
   deck's order, so it works for t-shirt sizes too), how many chose each card,
   whether everyone agreed, and who did not vote. When everyone agrees, the
@@ -235,10 +238,11 @@ proves each one when the program is built. They cost nothing at run time.
   `String` again, so `Saloon.Server.Room` must check it before
   `Room.join` will take it. Leave the check out and the server does not
   compile.
-- *No more engineers have voted than are present.* `Room.Progress` is a
-  record whose invariant, `voted <= engineers`, every value keeps. The
-  compiler proves it where `Room.progress` builds one: the voters are a
-  `keepIf` of the engineers, and core's `keepIf` promises a result no longer
+- *No more have voted than are present to vote.* `Room.Progress` is a
+  record whose invariant, `voted <= engineers`, every value keeps (the
+  field counts the engineers, and the PM when they vote). The
+  compiler proves it where `Room.progress` builds one: those who voted are a
+  `keepIf` of those present, and core's `keepIf` promises a result no longer
   than its input. `Room.remaining` then answers a `Nat` (an `Int` never
   below 0) with no test, and the page's "waiting for you" prompt has no
   negative case to handle.
@@ -316,11 +320,12 @@ unit tests check the rule.
 Because `Saloon.Room` is pure, one of the unit tests tries it in every order
 (`shared/tests/src/RoomExplored.geng`, with geng-lang's `Geng.Explore`). A PM,
 Ann from two tabs and Bo join, take over, close their pages, vote, take votes
-back, reveal, re-vote, record and set a time limit, while the room's clock
-moves and the limit runs out. After every step it checks what `Saloon.Room`
-promises: one member per person, unique names, only the room's PM is PM, no
-card seen before the reveal, and the votes revealed once every connected
-engineer has voted. That is about 5 seconds of the unit tests.
+back, reveal, re-vote, record and set a time limit, and the PM says they
+vote too and votes, while the room's clock moves and the limit runs out.
+After every step it checks what `Saloon.Room` promises: one member per
+person, unique names, only the room's PM is PM, no card seen before the
+reveal, no vote from someone who does not vote, and the votes revealed once
+every connected voter has voted. That is about 20 seconds of the unit tests.
 
 It found a vote that waited for nobody. Ann votes, then she and Bo both lose
 their connections, then Ann comes back. Every connected engineer had voted,
