@@ -1,4 +1,4 @@
-# The server's rooms, as a TLA+ model
+# The server's rooms and a room's vote, as TLA+ models
 
 `Rooms.tla` models how pages make and join rooms: `Socket.hello`'s steps
 (count the rooms, start one under a free code, join it), each room's members,
@@ -8,9 +8,10 @@ any step. The steps of different pages interleave, as they do on the BEAM.
 `MC.cfg` checks three pages, three codes, a limit of one room and one crash.
 `Fixed = FALSE` is the code as it was; `Fixed = TRUE` is the code with the
 three changes below. `run.sh` checks each property alone, as it was and fixed,
-and holds the answers to the table below (32 s); TLC comes from the same
-nixpkgs pin as puritty's. By hand, deadlock off (a run where every page has
-finished is not a fault):
+and holds the answers to the table below, and to `Vote.tla`'s (further
+down); the whole run takes 35 s. TLC comes from the same nixpkgs pin as
+puritty's. By hand, deadlock off (a run where every page has finished is
+not a fault):
 
     tlc -deadlock -config MC.cfg Rooms.tla
 
@@ -59,6 +60,48 @@ the room to go down, then deletes its spec, trying again while the supervisor
 still has it as running. A room stopped over the limit goes through
 `terminateChild`, which deletes its spec too.
 
+## The vote, and the PM who votes too
+
+`Vote.tla` models one room's vote as the room's process runs it: each
+page's action, join and close goes through that one process, so the room
+takes them one at a time, in whatever order the pages send them. A round is
+explained, then voted on, then revealed. Engineers vote and observers do
+not. The PM votes once they have said they will (`pmVotes`). The votes are
+revealed when the last connected voter votes, which a vote, a join or a
+close can bring about, or when the PM stops the vote. A voter who closes
+their page keeps their vote, and the round no longer waits for them.
+
+`Vote.cfg` has the PM, two engineers, an observer, two cards and two
+rounds. `Locked = TRUE` is the code as built: the PM says whether they
+vote only while the story is explained. `Locked = FALSE` lets them say it at
+any time, which is what shows the lock is needed. `run.sh` checks each
+invariant alone, both ways; by hand, `tlc -config Vote.cfg Vote.tla` checks
+them all as built:
+
+| invariant | as built (locked) | unlocked |
+|---|---|---|
+| `VotesFromVoters`: while the vote is open, only a voter has a vote | holds | violated, 7 states |
+| `RevealedOnceAllVoted`: once every connected voter has voted, the votes are revealed | holds | violated, 7 states |
+| `NoVotesBeforeGo`: while the story is explained, nobody has voted | holds | holds |
+
+The model as built has 1,784 distinct states.
+
+**Unlocked, a PM's change of mind breaks both.** The PM says they vote and
+votes, then says they do not: the open vote holds a card from someone who is
+not voting. Or the PM says they vote, Bo votes, and the PM says they do not:
+every connected voter has voted, but nothing counted the votes, and the
+round waits for the PM to stop it. Settling the room on the change would
+mend the second but not the first, which would also need the PM's vote
+taken away. Refusing the change once the vote has started (`AlreadyStarted`,
+or `AlreadyRevealed`) avoids both. After the reveal a change would do no
+harm, since the PM did vote in that round, which is why `VotesFromVoters`
+speaks only of an open vote; the code refuses it there anyway, since the
+next round starts with explaining, where the PM can say it.
+
+The model also catches a reveal that does not count the PM: with `Settled`
+waiting on the engineers alone, `RevealedOnceAllVoted` is violated in 5
+states as built, the PM voting last.
+
 ## What was checked by hand
 
 `bin/check` passes, including the end-to-end test that the saloon refuses a
@@ -70,8 +113,10 @@ start and the join, and the end-to-end test has no way to time that.
 
 ## What it leaves out
 
-- The vote: deadlines, reveal and the PM. `shared/tests` explores the
-  room's own state machine; this model is only rooms coming and going.
+- In `Rooms.tla`, the vote: that is `Vote.tla`'s. In `Vote.tla`, the
+  countdown, the time limit and the room's clock, the deck beyond two
+  cards, labels, names and tabs. `shared/tests/src/RoomExplored.geng`
+  explores those over the real `Saloon.Room`, in every order.
 - The take-over of a member by another tab, and the room's member limit.
 - A crash's restart limit (`intensity`): past it the `rooms-tree` restarts
   the registry and the rooms together (`restForOne`), which the model does
