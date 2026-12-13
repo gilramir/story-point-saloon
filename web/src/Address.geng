@@ -1,0 +1,130 @@
+module Address exposing (inviteLink, room, showRoom, socketUrl)
+
+{-| The page's address: the room in it, the invitation to a room, and the
+WebSocket beside the page, read and written with `Browser.Navigation` and
+`Url`.
+
+The page's address is always an `http:` or `https:` URL, which reads as a
+`Url`. Were it not, the room would be "" and the links would be relative to
+the page, which is what a fresh page with no room has anyway.
+-}
+
+import Array
+import Browser.Navigation as Navigation
+import Task exposing (Task)
+import Url exposing (Url)
+
+
+{-| The room code in the address (`?room=CODE`), or "". -}
+room : Task x String
+room =
+    Navigation.address
+        |> Task.map (\url -> queryValue "room" url |> Maybe.withDefault "")
+        |> Task.onError (\_ -> Task.succeed "")
+
+
+{-| Put the room in the address, in place of the history's current entry, so
+the address is the invitation and a reload comes back to the room. The rest of
+the query is kept.
+-}
+showRoom : String -> Task x {}
+showRoom code =
+    Navigation.address
+        |> Task.andThen (\url -> Navigation.replaceUrl (Url.toString (withRoom code url)))
+        |> Task.onError (\_ -> Task.succeed {})
+
+
+{-| The address that invites someone to the room: the page's, with only the
+room in its query.
+-}
+inviteLink : String -> Task x String
+inviteLink code =
+    Navigation.address
+        |> Task.map (\url -> Url.toString { url | query = Just (pair "room" code) })
+        |> Task.onError (\_ -> Task.succeed ("?" ++ pair "room" code))
+
+
+{-| The WebSocket beside the page, on the server that served it: `wss:` for
+an `https:` page and `ws:` otherwise, at `ws` in the page's directory.
+-}
+socketUrl : Task x String
+socketUrl =
+    Navigation.address
+        |> Task.map
+            (\url ->
+                Url.toString
+                    { url
+                        | protocol =
+                            Url.Other
+                                (if url.protocol == Url.Https then
+                                    "wss"
+
+                                 else
+                                    "ws"
+                                )
+                        , path = directory url.path ++ "ws"
+                        , query = Nothing
+                        , fragment = Nothing
+                    }
+            )
+        |> Task.onError (\_ -> Task.succeed "ws")
+
+
+{-| The path up to and including its last `/`. -}
+directory : String -> String
+directory path =
+    when String.lastIndexOf "/" path is
+        Just at ->
+            String.slice 0 (at + 1) path
+
+        Nothing ->
+            "/"
+
+
+{-| The first value of a key in the query, decoded as a form's is: `+` is a
+space, and `%XX` a byte of UTF-8.
+-}
+queryValue : String -> Url -> Maybe String
+queryValue key url =
+    url.query
+        |> Maybe.withDefault ""
+        |> String.split "&"
+        |> Array.mapAndKeepJust
+            (\part ->
+                when String.split "=" part is
+                    [ k, v ] ->
+                        if decode k == Just key then
+                            decode v
+
+                        else
+                            Nothing
+
+                    _ ->
+                        Nothing
+            )
+        |> Array.first
+
+
+decode : String -> Maybe String
+decode s =
+    Url.percentDecode (String.replace "+" " " s)
+
+
+pair : String -> String -> String
+pair key value =
+    Url.percentEncode key ++ "=" ++ Url.percentEncode value
+
+
+{-| The URL with the room set in its query, in place of any room there was,
+and the rest of the query kept.
+-}
+withRoom : String -> Url -> Url
+withRoom code url =
+    let
+        others =
+            url.query
+                |> Maybe.withDefault ""
+                |> String.split "&"
+                |> Array.keepIf (\part -> part /= "" && not (String.startsWith "room=" part))
+    in
+    { url | query = Just (String.join "&" (Array.pushLast (pair "room" code) others)) }

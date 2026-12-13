@@ -1,35 +1,7 @@
 // What the page asks the browser for, that the `browser` package does not
-// have: the room in the address, a token that stays with this browser, the
-// clipboard, and a file to download.
-
-// The room code in the address (?room=CODE), or "".
-function roomInAddress(succeed, fail) {
-  succeed(new URLSearchParams(location.search).get("room") || "");
-}
-
-// Put the room in the address, so the address is the invitation and a reload
-// comes back to the room.
-function showRoom(code, succeed, fail) {
-  var url = new URL(location.href);
-  url.searchParams.set("room", code);
-  history.replaceState(null, "", url);
-  succeed({});
-}
-
-// The address that invites someone to the room.
-function inviteLink(code, succeed, fail) {
-  var url = new URL(location.href);
-  url.search = "";
-  url.searchParams.set("room", code);
-  succeed(url.toString());
-}
-
-// The WebSocket beside the page, on the server that served it.
-function socketUrl(succeed, fail) {
-  var scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  var dir = location.pathname.replace(/[^/]*$/, "");
-  succeed(scheme + "//" + location.host + dir + "ws");
-}
+// have: a token that stays with this browser, the clipboard, and a file to
+// download. The room in the address is src/Address.geng, on
+// Browser.Navigation.
 
 // The token this browser is known by in every room: made once and kept, so a
 // reload, a closed tab or the room's link opened again is the same person (a

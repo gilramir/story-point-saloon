@@ -247,10 +247,11 @@ proves each one when the program is built. They cost nothing at run time.
   below 0) with no test, and the page's "waiting for you" prompt has no
   negative case to handle.
 
-**`web/`** is a `Browser.element` program in Geng. `src/Ext/Page.js` holds
-the few browser features the `browser` package doesn't have yet: the page's
-address, local storage, the browser's languages, the clipboard, file
-downloads and the sounds.
+**`web/`** is a `Browser.element` program in Geng. `src/Address.geng` reads
+and writes the room in the page's address with `Browser.Navigation`.
+`src/Ext/Page.js` holds the few browser features the `browser` package
+doesn't have yet: local storage, the browser's languages, the clipboard,
+file downloads and the sounds.
 
 **Translations** are i18next JSON files, one per language, in
 `web/static/locales/`, read with

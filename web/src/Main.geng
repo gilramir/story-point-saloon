@@ -20,6 +20,7 @@ from the vote's opening second, the showdown and the awards from
 vote, and "drinks on the house" when everyone agrees.
 -}
 
+import Address
 import Browser
 import Command exposing (Command, Listener)
 import Html exposing (Html)
@@ -177,7 +178,7 @@ start =
             task |> Task.map (set saved)
     in
     Task.succeed { room = "", token = "", tab = "", name = "", language = "", preferred = [], hat = "", sound = False }
-        |> Task.andThen (add roomInAddress (\saved room -> { saved | room = room }))
+        |> Task.andThen (add Address.room (\saved room -> { saved | room = room }))
         |> Task.andThen (add browserToken (\saved t -> { saved | token = t }))
         |> Task.andThen (add browserTab (\saved tab -> { saved | tab = tab }))
         |> Task.andThen (add savedName (\saved name -> { saved | name = name }))
@@ -390,7 +391,7 @@ update msg model =
         CopyInvite ->
             withRoom model
                 (\r ->
-                    inviteLink r.room.code
+                    Address.inviteLink r.room.code
                         |> Task.andThen copy
                         |> Task.map (copied "note.copiedInvite")
                 )
@@ -472,7 +473,7 @@ connect hello model =
             [ Command.perform (saveName model.name |> Task.map (\_ -> Ignored))
             , Command.listen
                 (\source ->
-                    socketUrl
+                    Address.socketUrl
                         |> Task.andThen
                             (\url ->
                                 WebSocket.connect url
@@ -546,7 +547,7 @@ received text arrived model =
                     { model = next
                     , command =
                         Command.batch
-                            [ Command.perform (showRoom room.code |> Task.map (\_ -> Ignored))
+                            [ Command.perform (Address.showRoom room.code |> Task.map (\_ -> Ignored))
                             , retitle next
                             ]
                     }
@@ -1826,22 +1827,6 @@ td label =
 
 
 -- EXTERNS (src/Ext/Page.js)
-
-
-@extern(js, "Page", "roomInAddress")
-roomInAddress : Task x String
-
-
-@extern(js, "Page", "showRoom")
-showRoom : String -> Task x {}
-
-
-@extern(js, "Page", "inviteLink")
-inviteLink : String -> Task x String
-
-
-@extern(js, "Page", "socketUrl")
-socketUrl : Task x String
 
 
 @extern(js, "Page", "token")
