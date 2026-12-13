@@ -22,6 +22,8 @@ vote, and "drinks on the house" when everyone agrees.
 
 import Address
 import Browser
+import Browser.Clipboard
+import Browser.Document
 import Command exposing (Command, Listener)
 import Html exposing (Html)
 import Html.Attributes as A
@@ -269,7 +271,7 @@ update msg model =
             { model = next
             , command =
                 Command.batch
-                    [ Command.perform (showLanguage i18n.language |> Task.map (\_ -> Ignored))
+                    [ Command.perform (Browser.Document.setLanguage i18n.language |> Task.map (\_ -> Ignored))
                     , retitle next
                     ]
             }
@@ -740,7 +742,7 @@ retitle model =
                 _ ->
                     I18n.t i18n "app.name"
     in
-    Command.perform (setTitle title |> Task.map (\_ -> Ignored))
+    Command.perform (Browser.Document.setTitle title |> Task.map (\_ -> Ignored))
 
 
 revealed : View -> Bool
@@ -1857,20 +1859,16 @@ saveLanguage : String -> Task x {}
 browserLanguages : Task x (Array String)
 
 
-@extern(js, "Page", "showLanguage")
-showLanguage : String -> Task x {}
-
-
 @extern(js, "Page", "fetchText")
 fetchText : String -> Task String String
 
 
-@extern(js, "Page", "setTitle")
-setTitle : String -> Task x {}
-
-
-@extern(js, "Page", "copy")
+{-| Copy text to the clipboard: whether it was copied. -}
 copy : String -> Task x Bool
+copy text =
+    Browser.Clipboard.copy text
+        |> Task.map (\_ -> True)
+        |> Task.onError (\_ -> Task.succeed False)
 
 
 @extern(js, "Page", "download")

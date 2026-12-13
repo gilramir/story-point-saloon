@@ -1,7 +1,8 @@
 // What the page asks the browser for, that the `browser` package does not
-// have: a token that stays with this browser, the clipboard, and a file to
-// download. The room in the address is src/Address.geng, on
-// Browser.Navigation.
+// have: a token that stays with this browser, local storage, the browser's
+// languages, a file to download and the sounds. The room in the address is
+// src/Address.geng, on Browser.Navigation; the title, the page's language
+// and the clipboard are Browser.Document and Browser.Clipboard.
 
 // The token this browser is known by in every room: made once and kept, so a
 // reload, a closed tab or the room's link opened again is the same person (a
@@ -60,47 +61,12 @@ function browserLanguages(succeed, fail) {
   succeed(Array.prototype.slice.call(list));
 }
 
-// The language the page is shown in, for the browser and screen readers.
-function showLanguage(code, succeed, fail) {
-  document.documentElement.lang = code;
-  succeed({});
-}
-
 // A text file beside the page: a translation.
 function fetchText(url, succeed, fail) {
   fetch(url).then(function (response) {
     if (!response.ok) { fail(url + ": " + response.status); return; }
     return response.text().then(succeed);
   }, function (e) { fail(url + ": " + e.message); });
-}
-
-// The tab's title.
-function setTitle(title, succeed, fail) {
-  document.title = title;
-  succeed({});
-}
-
-// Copy text to the clipboard: true when it was copied. The clipboard needs
-// a secure page (https or localhost); elsewhere this falls back to the old
-// way, a selected text area.
-function copy(text, succeed, fail) {
-  function fallback() {
-    var area = document.createElement("textarea");
-    area.value = text;
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    var ok = false;
-    try { ok = document.execCommand("copy"); } catch (e) {}
-    document.body.removeChild(area);
-    succeed(ok);
-  }
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(function () { succeed(true); }, fallback);
-  } else {
-    fallback();
-  }
 }
 
 // Offer text as a file to download.

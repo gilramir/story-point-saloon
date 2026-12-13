@@ -249,9 +249,10 @@ proves each one when the program is built. They cost nothing at run time.
 
 **`web/`** is a `Browser.element` program in Geng. `src/Address.geng` reads
 and writes the room in the page's address with `Browser.Navigation`.
-`src/Ext/Page.js` holds the few browser features the `browser` package
-doesn't have yet: local storage, the browser's languages, the clipboard,
-file downloads and the sounds.
+Its title, its page's language and the clipboard are `Browser.Document`
+and `Browser.Clipboard`. `src/Ext/Page.js` holds the few browser features
+the `browser` package doesn't have yet: local storage, the browser's
+languages, file downloads and the sounds.
 
 **Translations** are i18next JSON files, one per language, in
 `web/static/locales/`, read with
