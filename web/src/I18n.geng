@@ -18,7 +18,7 @@ module I18n exposing
     , tr
     )
 
-{-| The page in the reader's language, with `gilramir/gren-i18next`.
+{-| The page in the reader's language, with `gilramir/geng-i18next`.
 
 Each language is a file of i18next JSON, `web/static/locales/CODE.json`,
 which a translator can edit without reading Geng. The page loads English and

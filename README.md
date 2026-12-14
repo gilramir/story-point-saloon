@@ -256,7 +256,7 @@ languages, file downloads and the sounds.
 
 **Translations** are i18next JSON files, one per language, in
 `web/static/locales/`, read with
-[gren-i18next](https://github.com/gilramir/gren-i18next). The page loads
+[geng-i18next](https://github.com/gilramir/geng-i18next). The page loads
 English and the reader's language, and a key a translation lacks falls back
 to English. Neither end sends words to the other: the server refuses with a
 code (`pm-only`, `no-room`, `name-too-long`), which the page translates, so
