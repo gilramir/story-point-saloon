@@ -5,7 +5,7 @@
 # checkout (~/prj/geng-lang by default). After the release this becomes
 # the installed `geng`.
 GENG_LANG="${GENG_LANG:-$HOME/prj/geng-lang}"
-compiler="$GENG_LANG/vendor/gren-lang/compiler"
+compiler="$GENG_LANG/compiler"
 geng_node="$GENG_LANG/.devbox/nix/profile/default/bin/node"
 for need in "$compiler/app" "$compiler/geng" "$geng_node"; do
   [ -e "$need" ] || { echo "no $need: build the compiler in $GENG_LANG (devbox run build)" >&2; exit 1; }
