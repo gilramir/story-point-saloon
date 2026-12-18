@@ -6,7 +6,8 @@ lock-version = 1
 [[package]]
 name = "github.com/geng-language/explore"
 version = "0.1.0"
-path = "/home/gram/prj/geng-lang/vendor/geng-language/explore"
+repository = "github.com/geng-language/explore"
+commit = "3b243073315abbbd9478f247fe18261edba0a25c"
 
 [[package]]
 name = "github.com/gilramir/story-point-saloon/shared"

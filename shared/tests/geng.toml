@@ -6,8 +6,6 @@ runtime = "node"
 "github.com/geng-language/explore" = "0.1.0 <= v < 0.2.0"
 "github.com/gilramir/story-point-saloon/shared" = "0.1.0 <= v < 0.2.0"
 
-# Until Geng's first release, the packages are a geng-lang checkout's working
-# trees (~/prj/geng-lang); afterwards these come from git by version.
+# explore comes from git by version; shared is this repository's own.
 [sources]
-"github.com/geng-language/explore" = { path = "/home/gram/prj/geng-lang/vendor/geng-language/explore" }
 "github.com/gilramir/story-point-saloon/shared" = { path = ".." }
