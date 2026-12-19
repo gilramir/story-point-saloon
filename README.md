@@ -16,11 +16,6 @@ It is also an example of [Geng](https://geng-lang.org): one
 program whose rules are written once and compiled twice, for the BEAM (the
 server) and for JavaScript (the page).
 
-> **Geng has not had its first release yet.** Until it does, building this
-> needs a geng-lang checkout with its compiler built (see
-> [Building](#building)). After the release, the dependencies will come from
-> git by version and the installed `geng` will build it.
-
 ## What it does
 
 - **Decks:** Fibonacci (0, 1, 2, 3, 5, 8, 13, 21), t-shirt sizes (XS to XXL)
@@ -270,9 +265,14 @@ key English has, or when the page names a key English lacks.
 
 ## Building
 
-You need [devbox](https://www.jetify.com/devbox), which provides Erlang/OTP
-27, rebar3 and node 22, and a geng-lang checkout at `~/prj/geng-lang`, or
-wherever `GENG_LANG` says, with its compiler built (`devbox run build` there).
+You need [Geng](https://geng-lang.org) 0.1.0 or later, with its `bin/` on
+`PATH`, and [devbox](https://www.jetify.com/devbox), which provides
+Erlang/OTP 27, rebar3 and node 22. The packages the page and the server use
+come from git by version.
+
+Working on Geng too, the scripts take a geng-lang checkout with its compiler
+built (`devbox run build` there) instead: the one `GENG_LANG` names, or
+`../geng-lang` beside this repository. `bin/env.sh` is where they choose.
 
 ```sh
 devbox shell
