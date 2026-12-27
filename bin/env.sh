@@ -18,7 +18,8 @@ if [ -n "${GENG_LANG:-}" ]; then
   export GENG_LANG
   export GENG_BIN="$compiler/geng"
   export GENG_STD="$GENG_LANG/std"
-  geng() { "$geng_node" "$compiler/app" "$@"; }
+  # node is on PATH for a checkout whose app is a node program
+  geng() { PATH="$(dirname "$geng_node"):$PATH" "$compiler/app" "$@"; }
 else
   command -v geng >/dev/null || {
     echo "no geng: install Geng 0.1.0 or later (https://geng-lang.org) and put its bin/ on PATH, or set GENG_LANG to a geng-lang checkout" >&2
