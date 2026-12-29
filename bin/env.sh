@@ -6,16 +6,18 @@
 # built, run on its devbox's node. A checkout's compiler is built there
 # with `devbox run build`.
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [ -z "${GENG_LANG:-}" ] && [ -x "$root/../geng-lang/compiler/geng" ]; then
+if [ -z "${GENG_LANG:-}" ] && [ -x "$root/../geng-lang/compiler/app" ]; then
   GENG_LANG="$(cd "$root/../geng-lang" && pwd)"
 fi
 if [ -n "${GENG_LANG:-}" ]; then
   compiler="$GENG_LANG/compiler"
   geng_node="$GENG_LANG/.devbox/nix/profile/default/bin/node"
-  for need in "$compiler/app" "$compiler/geng" "$geng_node"; do
+  for need in "$compiler/app" "$geng_node"; do
     [ -e "$need" ] || { echo "no $need: build the compiler in $GENG_LANG (devbox run build)" >&2; exit 1; }
   done
   export GENG_LANG
+  # the backend, which only a checkout from before the compiler was one
+  # native program has, and only its app reads
   export GENG_BIN="$compiler/geng"
   export GENG_STD="$GENG_LANG/std"
   # node is on PATH for a checkout whose app is a node program
